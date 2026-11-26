@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="CBoard Modern - 现代化订阅管理系统" />
+    <meta name="keywords" content="订阅管理,代理服务,用户管理" />
+    <meta name="author" content="CBoard Team" />
+    <title>CBoard Modern</title>
+    <meta name="theme-color" content="#1677ff">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="CBoard">
+    <!-- Security Headers -->
+    <meta http-equiv="X-Content-Type-Options" content="nosniff">
+    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
+    <meta http-equiv="Permissions-Policy" content="geolocation=(), microphone=(), camera=()">
+    <script>
+      (function () {
+        try {
+          if (typeof window === 'undefined' || !window.location) return;
+          var hostname = window.location.hostname || '';
+          if (hostname && /\.+$/.test(hostname)) {
+            var fixedHostname = hostname.replace(/\.+$/, '');
+            var port = window.location.port ? (':' + window.location.port) : '';
+            var newUrl = window.location.protocol + '//' + fixedHostname + port +
+              window.location.pathname + window.location.search + window.location.hash;
+            window.location.replace(newUrl);
+          }
+        } catch (e) {
+        }
+      })();
+    </script>
+    <style>
+      #loading {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        transition: opacity 0.3s ease;
+      }
+      .loading-content {
+        text-align: center;
+        color: #303133;
+      }
+      .loading-spinner {
+        width: 50px;
+        height: 50px;
+        border: 4px solid rgba(64, 158, 255, 0.2);
+        border-top: 4px solid #409EFF;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin: 0 auto 20px;
+      }
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      .loading-text {
+        font-size: 18px;
+        font-weight: 500;
+        margin-bottom: 10px;
+      }
+      .loading-subtitle {
+        font-size: 14px;
+        opacity: 0.8;
+      }
+    </style>
+    <script type="module" crossorigin src="/assets/index.eL-MwY3g.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vue-vendor.DzNvEKl2.js">
+    <link rel="modulepreload" crossorigin href="/assets/utils.C8TrWZJT.js">
+    <link rel="stylesheet" crossorigin href="/assets/index.DgQugDoC.css">
+  </head>
+  <body>
+    <div id="loading">
+      <div class="loading-content">
+        <div class="loading-spinner"></div>
+        <div class="loading-text">CBoard Modern</div>
+        <div class="loading-subtitle">正在加载...</div>
+      </div>
+    </div>
+    <div id="app"></div>
+    <script>
+      (function() {
+        try {
+          // 清理已过期的访问令牌（admin + user 双角色）。
+          // 注意：只删已过期的 _token；必须保留 _user / _refresh_token / _remember
+          //（30 天有效），否则路由守卫无法用 refresh token 自动恢复登录，
+          // 导致每次打开网站都要重新点击登录。
+          const roles = ['admin', 'user'];
+          const storageTypes = [localStorage, sessionStorage];
+          roles.forEach(role => {
+            const tokenKey = 'cboard_secure_' + role + '_token';
+            storageTypes.forEach(storage => {
+              const raw = storage.getItem(tokenKey);
+              if (!raw) return;
+              try {
+                const data = JSON.parse(raw);
+                if (data.expiry && Date.now() > data.expiry) {
+                  storage.removeItem(tokenKey);
+                }
+              } catch (e) {
+                storage.removeItem(tokenKey);
+              }
+            });
+          });
+        } catch (e) {
+        }
+      })();
+    </script>
+    <script>
+      function hideLoading() {
+        const loading = document.getElementById('loading');
+        if (loading) {
+          loading.style.opacity = '0';
+          setTimeout(function() {
+            loading.style.display = 'none';
+          }, 300);
+        }
+      }
+      if (document.readyState === 'complete') {
+        setTimeout(hideLoading, 100);
+      } else {
+        window.addEventListener('load', function() {
+          setTimeout(hideLoading, 100);
+        });
+      }
+      setTimeout(hideLoading, 2000);
+    </script>
+  </body>
+</html> 

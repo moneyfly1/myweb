@@ -1,0 +1,1 @@
+const t=/^[a-zA-Z0-9_\u4e00-\u9fa5]{2,20}$/,n="2-20 位，支持中文、字母、数字、下划线；用户名不区分大小写，不能与其他用户重复";function e(n,e,o){const r=function(n){const e=(n??"").trim();return e?e.length<2||e.length>20?"用户名长度必须在 2 到 20 个字符之间":t.test(e)?"":"用户名只能包含中文、字母、数字和下划线":"请输入用户名"}(e);r?o(new Error(r)):o()}export{n as U,e as u};
