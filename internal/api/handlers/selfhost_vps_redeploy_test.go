@@ -170,11 +170,11 @@ func TestPrepareSelfHostNodeForDeploy_Create(t *testing.T) {
 
 // TestParseProtocolList 验证多协议列表重建。
 func TestParseProtocolList(t *testing.T) {
-	protos := parseProtocolList("vless-ws,vless-reality,trojan-ws,ss", "某站点")
+	protos := parseProtocolList("vless-ws,vless-reality,trojan-ws,ss", "example.com")
 	if len(protos) != 4 {
 		t.Fatalf("应解析出 4 个协议，实际 %d", len(protos))
 	}
-	if protos[0].Key != "vless-ws" || protos[0].Port != 443 || protos[0].Domain != "某站点" {
+	if protos[0].Key != "vless-ws" || protos[0].Port != 443 || protos[0].Domain != "example.com" {
 		t.Fatalf("vless-ws 解析错误: %+v", protos[0])
 	}
 	if protos[1].Port != 8444 {
@@ -219,7 +219,7 @@ func TestBuildScriptBackupSnippet(t *testing.T) {
 		InstallID:    "testid",
 		Token:        "testtoken",
 		Protocols: []selfhost.XrayProtocol{
-			{Key: "vless-ws", Port: 443, Domain: "某站点"},
+			{Key: "vless-ws", Port: 443, Domain: "example.com"},
 			{Key: "vless-reality", Port: 8443},
 			{Key: "ss", Port: 8388},
 		},

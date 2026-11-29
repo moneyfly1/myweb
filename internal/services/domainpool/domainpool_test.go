@@ -11,11 +11,11 @@ func TestValidateDomain(t *testing.T) {
 		in   string
 		want string
 	}{
-		{"某站点", "某站点"},
-		{"  Dy.Moneyfly.Top  ", "某站点"},
-		{"https://某站点", "某站点"},
-		{"https://某站点/api/v1", "某站点"},
-		{"http://某站点:8443/x?y=1", "某站点"},
+		{"example.com", "example.com"},
+		{"  Dy.Moneyfly.Top  ", "example.com"},
+		{"https://example.com", "example.com"},
+		{"https://example.com/api/v1", "example.com"},
+		{"http://example.com:8443/x?y=1", "example.com"},
 	}
 	for _, tc := range ok {
 		got, err := ValidateDomain(tc.in)
@@ -33,7 +33,7 @@ func TestValidateDomain(t *testing.T) {
 		"localhost",      // 没有点
 		"1.2.3.4",        // IP：证书不能直接给 IP 签
 		"bad_domain.com", // 下划线
-		"某站点",
+		"example.com",
 		"trailing-.com",
 		"a..b.com",
 		"example.com;rm -rf /", // 命令注入尝试
@@ -59,10 +59,10 @@ func useTempVhostDir(t *testing.T) string {
 
 func TestCertNameAndPaths(t *testing.T) {
 	_ = useTempVhostDir(t)
-	if got := CertNameFor("某站点"); got != "sub-moneyfly-dpdns-org" {
+	if got := CertNameFor("example.com"); got != "sub-moneyfly-dpdns-org" {
 		t.Errorf("CertNameFor = %q", got)
 	}
-	full, key := CertPaths("某站点")
+	full, key := CertPaths("example.com")
 	if !strings.HasSuffix(full, "/sub-moneyfly-dpdns-org/fullchain.pem") {
 		t.Errorf("fullchain 路径异常: %s", full)
 	}
@@ -70,21 +70,21 @@ func TestCertNameAndPaths(t *testing.T) {
 		t.Errorf("privkey 路径异常: %s", key)
 	}
 	// 新建 vhost 用「域名.conf」（与面板里手工建的命名一致）；已有配置由 FindVhostFile 定位
-	if !strings.HasSuffix(VhostPath("某站点"), "/某站点.conf") {
-		t.Errorf("vhost 路径异常: %s", VhostPath("某站点"))
+	if !strings.HasSuffix(VhostPath("example.com"), "/example.com.conf") {
+		t.Errorf("vhost 路径异常: %s", VhostPath("example.com"))
 	}
 }
 
 // ACME 临时配置：只有 80 端口（证书没签出来时带 443 ssl 会让 nginx -t 失败）
 func TestAcmeOnlyVhost(t *testing.T) {
-	cfg := acmeOnlyVhost("某站点", "/www/wwwroot/cboard")
+	cfg := acmeOnlyVhost("example.com", "/www/wwwroot/cboard")
 	if !strings.Contains(cfg, "listen 80;") {
 		t.Error("缺少 80 监听")
 	}
 	if strings.Contains(cfg, "listen 443") {
 		t.Error("ACME 临时配置不应包含 443（证书未签发时会导致 nginx 校验失败）")
 	}
-	if !strings.Contains(cfg, "server_name 某站点;") {
+	if !strings.Contains(cfg, "server_name example.com;") {
 		t.Error("缺少 server_name")
 	}
 	if !strings.Contains(cfg, "/.well-known/acme-challenge/") {
@@ -97,7 +97,7 @@ func TestAcmeOnlyVhost(t *testing.T) {
 
 // 完整配置：80 保留 ACME + 跳转；443 反代面板并可选服务前端静态资源
 func TestFullVhost(t *testing.T) {
-	cfg := fullVhost("某站点", "/www/wwwroot/cboard",
+	cfg := fullVhost("example.com", "/www/wwwroot/cboard",
 		"/www/wwwroot/panel/frontend/dist",
 		"/etc/letsencrypt/live/sub-example-com/fullchain.pem",
 		"/etc/letsencrypt/live/sub-example-com/privkey.pem")
@@ -105,7 +105,7 @@ func TestFullVhost(t *testing.T) {
 	for _, want := range []string{
 		"listen 80;",
 		"listen 443 ssl;",
-		"server_name 某站点;",
+		"server_name example.com;",
 		"/.well-known/acme-challenge/",
 		"ssl_certificate /etc/letsencrypt/live/sub-example-com/fullchain.pem;",
 		"ssl_certificate_key /etc/letsencrypt/live/sub-example-com/privkey.pem;",
@@ -122,7 +122,7 @@ func TestFullVhost(t *testing.T) {
 
 // 找不到前端静态目录时：入口也走反代（该域名只提供 API/订阅，也不会 404）
 func TestFullVhostWithoutStaticRoot(t *testing.T) {
-	cfg := fullVhost("某站点", "/tmp", "",
+	cfg := fullVhost("example.com", "/tmp", "",
 		"/etc/letsencrypt/live/x/fullchain.pem", "/etc/letsencrypt/live/x/privkey.pem")
 	if strings.Contains(cfg, "try_files $uri $uri/ /index.html;") {
 		t.Error("没有静态目录时不应出现 SPA fallback（会返回 404）")
@@ -140,40 +140,40 @@ func TestFullVhostWithoutStaticRoot(t *testing.T) {
 func TestFindVhostFileFallsBackToConvention(t *testing.T) {
 	dir := useTempVhostDir(t)
 	// 目录里没有该域名的站点文件时，回退到「域名.conf」这个约定命名
-	got := FindVhostFile("某站点")
+	got := FindVhostFile("example.com")
 	if got == "" {
 		t.Fatalf("VhostPath 不应为空（vhost 目录已指向 %s）", dir)
 	}
-	if !strings.HasSuffix(got, "/某站点.conf") {
+	if !strings.HasSuffix(got, "/example.com.conf") {
 		t.Errorf("回退路径异常: %s", got)
 	}
-	if !strings.HasSuffix(VhostPath("某站点"), "/某站点.conf") {
-		t.Errorf("默认路径应为 域名.conf: %s", VhostPath("某站点"))
+	if !strings.HasSuffix(VhostPath("example.com"), "/example.com.conf") {
+		t.Errorf("默认路径应为 域名.conf: %s", VhostPath("example.com"))
 	}
 }
 
 // 关键回归（线上事故）：server_name 必须**精确**匹配。
-// `server_name 某站点;` 用子串包含会命中 某站点，
-// 导致给 某站点 做一键配置时改写了 sub.* 的站点配置（订阅域名直接 404）。
+// `server_name example.com;` 用子串包含会命中 example.com，
+// 导致给 example.com 做一键配置时改写了 sub.* 的站点配置（订阅域名直接 404）。
 func TestServerNameMatchesIsExact(t *testing.T) {
-	subConf := "server {\n    listen 443 ssl;\n    server_name 某站点;\n}\n"
-	if serverNameMatches(subConf, "某站点") {
+	subConf := "server {\n    listen 443 ssl;\n    server_name example.com;\n}\n"
+	if serverNameMatches(subConf, "example.com") {
 		t.Error("子域名站点不应匹配到父域名（会误改配置）")
 	}
-	if serverNameMatches(subConf, "某站点") {
+	if serverNameMatches(subConf, "example.com") {
 		// 应该匹配（正向用例放下面断言）
 	} else {
 		t.Error("精确同名应匹配")
 	}
 
-	multi := "    server_name 某站点 某站点 某站点;\n"
-	if !serverNameMatches(multi, "某站点") {
+	multi := "    server_name example.com example.com example.com;\n"
+	if !serverNameMatches(multi, "example.com") {
 		t.Error("多域名 server_name 里的成员应匹配")
 	}
-	if serverNameMatches(multi, "某站点.evil.com") {
+	if serverNameMatches(multi, "example.com.evil.com") {
 		t.Error("后缀不同的域名不应匹配")
 	}
-	if serverNameMatches("server_name other.com;", "某站点") {
+	if serverNameMatches("server_name other.com;", "example.com") {
 		t.Error("无关域名不应匹配")
 	}
 	if serverNameMatches("", "a.com") {

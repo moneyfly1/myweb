@@ -42,9 +42,9 @@ func setupRestoreIdentityDB(t *testing.T, rows map[string]string) *gorm.DB {
 func TestApplySiteIdentityKeepsLocalDomain(t *testing.T) {
 	db := setupRestoreIdentityDB(t, map[string]string{
 		// 恢复进来的库：来源站的值
-		"domain_name":                 "某站点",
-		"subscription_domain":         "https://某站点",
-		"subscription_backup_domains": "某站点,某站点",
+		"domain_name":                 "example.com",
+		"subscription_domain":         "https://example.com",
+		"subscription_backup_domains": "example.com,example.com",
 	})
 
 	saved := map[string]string{

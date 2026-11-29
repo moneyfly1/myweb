@@ -30,7 +30,7 @@ func TestCertbotIssueArgsIncludesEmail(t *testing.T) {
 // 依赖服务器上已注册的账户（老服务器就是这种情况）。
 func TestCertbotIssueArgsOmitsEmptyEmail(t *testing.T) {
 	for _, empty := range []string{"", "   "} {
-		args := certbotIssueArgs("某站点", "/www/wwwroot/cboard", "a-example-com", empty, "")
+		args := certbotIssueArgs("example.com", "/www/wwwroot/cboard", "a-example-com", empty, "")
 		joined := strings.Join(args, " ")
 		if strings.Contains(joined, "--email") {
 			t.Fatalf("邮箱为空时不该出现 --email：%v", args)
@@ -43,7 +43,7 @@ func TestCertbotIssueArgsOmitsEmptyEmail(t *testing.T) {
 
 // 邮箱两端空白要清掉（DB 里的配置值经常带空格/换行）。
 func TestCertbotIssueArgsTrimsEmail(t *testing.T) {
-	args := certbotIssueArgs("某站点", "/w", "n", "  admin@example.com\n", "")
+	args := certbotIssueArgs("example.com", "/w", "n", "  admin@example.com\n", "")
 	found := false
 	for i, a := range args {
 		if a == "--email" && i+1 < len(args) && args[i+1] == "admin@example.com" {

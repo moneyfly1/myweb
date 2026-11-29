@@ -86,7 +86,7 @@ func TestParseUserAgentReclassifiesUnknownRound2(t *testing.T) {
 		osName   string // 空表示"不校验（跨平台/无 OS 段）"
 	}{
 		// ① UA 就是订阅地址
-		{"https://某站点/api/v1/subscriptions/universal/oSEtBtfvh4xELKDZDeqkow==", "直接抓取订阅", "自动化/非客户端"},
+		{"https://example.com/api/v1/subscriptions/universal/oSEtBtfvh4xELKDZDeqkow==", "直接抓取订阅", "自动化/非客户端"},
 		// ② 链接预览爬虫：不是设备
 		{"DingTalkBot-LinkService/1.0 (+https://open-doc.dingtalk.com/microapp/faquestions/ftpfeu)", "钉钉链接预览", "自动化/非客户端"},
 		{"WhatsApp/2.23.20.0", "WhatsApp 链接预览", "自动化/非客户端"},

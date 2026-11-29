@@ -62,7 +62,7 @@ func TestDeviceLimitUsesStableDeviceID(t *testing.T) {
 
 	// 先记录设备 A（模拟它已经拉过订阅、占用了唯一名额）
 	dm := device.NewDeviceManager()
-	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "10.0.0.1", "clash", hdrsA); err != nil {
+	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "203.0.113.1", "clash", hdrsA); err != nil {
 		t.Fatalf("记录设备 A 失败: %v", err)
 	}
 	cnt, _ := device.CountActiveDevices(db, sub.ID)
@@ -73,19 +73,19 @@ func TestDeviceLimitUsesStableDeviceID(t *testing.T) {
 	svc := &ConfigUpdateService{db: db}
 
 	// ① 已注册的设备 A 再来拉 → 名额已满但它是名单内的设备 → 放行
-	if ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "10.0.0.1", mfUA, hdrsA); ctx.Status != StatusNormal {
+	if ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "203.0.113.1", mfUA, hdrsA); ctx.Status != StatusNormal {
 		t.Fatalf("已注册设备应放行，实际状态 %v", ctx.Status)
 	}
 
 	// ② 同 UA、同机型、但设备 ID 不同的新设备 B → 必须判为超限
 	//    （修复前只看 UA，这里会被误放行）
-	ctxB := svc.GetSubscriptionContext(sub.SubscriptionURL, "10.0.0.2", mfUA, hdrsB)
+	ctxB := svc.GetSubscriptionContext(sub.SubscriptionURL, "203.0.113.2", mfUA, hdrsB)
 	if ctxB.Status != StatusDeviceOverLimit {
 		t.Fatalf("新设备在名额已满时应判超限，实际状态 %v", ctxB.Status)
 	}
 
 	// ③ 第三方客户端（没有 X-MF-Device-Id）：不同 UA 视为新设备 → 超限
-	if ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "10.0.0.3", "ClashforWindows/0.20.39"); ctx.Status != StatusDeviceOverLimit {
+	if ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "203.0.113.3", "ClashforWindows/0.20.39"); ctx.Status != StatusDeviceOverLimit {
 		t.Fatalf("第三方新设备应判超限，实际状态 %v", ctx.Status)
 	}
 }

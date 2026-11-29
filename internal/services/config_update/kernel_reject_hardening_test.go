@@ -102,7 +102,7 @@ func TestXHTTPKeptForClashDroppedForSingBox(t *testing.T) {
 	x := &ProxyNode{
 		Name: "xhttp-1", Type: "vless", Server: "1.2.3.4", Port: 443,
 		UUID: "11111111-2222-3333-4444-555555555555", Network: "xhttp", TLS: true,
-		Options: map[string]any{"sni": "某站点"},
+		Options: map[string]any{"sni": "example.com"},
 	}
 	// 第一层：必须放行（mihomo 能用）
 	if err := ValidateProxyNode(x); err != nil {

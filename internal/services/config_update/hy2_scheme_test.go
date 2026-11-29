@@ -44,7 +44,7 @@ func TestParseNodeLink_Hy2Scheme(t *testing.T) {
 
 // TestParseNodeLink_Hy2Insecure 验证 insecure=1 时跳过证书校验。
 func TestParseNodeLink_Hy2Insecure(t *testing.T) {
-	node, err := ParseNodeLink("hy2://pass@1.2.3.4:443?sni=某站点&insecure=1#N")
+	node, err := ParseNodeLink("hy2://pass@1.2.3.4:443?sni=example.com&insecure=1#N")
 	if err != nil {
 		t.Fatalf("解析失败: %v", err)
 	}
@@ -59,9 +59,9 @@ func TestExtractNodeLinks_Hy2Scheme(t *testing.T) {
 	svc := &ConfigUpdateService{}
 	content := strings.Join([]string{
 		testHy2Link,
-		"hysteria2://pwd@10.0.0.1:8443?sni=x.com#H2",
+		"hysteria2://pwd@203.0.113.1:8443?sni=x.com#H2",
 		"vless://uuid-1234@1.2.3.4:443?security=tls&sni=a.com#V",
-		"hy2://pwd2@10.0.0.2:9000?sni=y.com#H2b",
+		"hy2://pwd2@203.0.113.2:9000?sni=y.com#H2b",
 	}, "\n")
 
 	links := svc.extractNodeLinks(content)

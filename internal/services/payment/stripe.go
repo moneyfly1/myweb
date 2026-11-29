@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"cboard-go/internal/core/database"
 	"cboard-go/internal/models"
+	"cboard-go/internal/utils"
 )
 
 // ============================================================
@@ -47,6 +49,14 @@ func NewStripeService(paymentConfig *models.PaymentConfig) (*StripeService, erro
 		if json.Unmarshal([]byte(paymentConfig.ConfigJSON.String), &cfg) == nil {
 			if ws, ok := cfg["webhook_secret"].(string); ok && ws != "" {
 				svc.webhookSecret = ws
+			}
+		}
+	}
+	// return_url 未配置时用站点域名兜底
+	if svc.returnURL == "" {
+		if db := database.GetDB(); db != nil {
+			if dom := utils.GetDomainFromDB(db); dom != "" {
+				svc.returnURL = "https://" + dom + "/payment/return"
 			}
 		}
 	}

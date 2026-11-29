@@ -279,20 +279,17 @@
       </div>
     </el-dialog>
 
-    <el-dialog v-model="payVisible" title="扫码支付" width="400px" class="pay-dialog" @close="stopPolling">
-      <div class="pay-box">
-        <div v-if="qrCodeData" class="qr-wrap">
-          <img :src="qrCodeData" alt="支付二维码" class="qr-img" />
-          <div class="qr-tip"><PayMethodIcon :method="payMethodName" />{{ isWechatMethod(payMethodName) ? '请使用微信扫码支付' : '请使用支付宝扫码支付' }}</div>
-        </div>
-        <div v-else-if="payUrl" class="pay-link-box">
-          <el-button type="primary" @click="openPayLink">前往支付页面</el-button>
-        </div>
-        <div class="pay-amount">应付：<b>¥{{ formatPrice(payAmount) }}</b></div>
-        <div class="pay-status">{{ payStatusText }}</div>
-        <div v-if="payOrderNo" class="pay-order">订单号：{{ payOrderNo }}</div>
-      </div>
-    </el-dialog>
+    <PaymentDialog
+      v-model="payVisible"
+      :payment-url="payUrl"
+      :payment-method="payMethodName"
+      :order-no="payOrderNo"
+      :amount="payAmount"
+      :status-text="payStatusText"
+      :is-mobile="isMobile"
+      @check="startPolling"
+      @close="stopPolling"
+    />
   </div>
 </template>
 
@@ -303,6 +300,7 @@ import { Refresh, Search, Wallet, Check, Tickets, Iphone } from '@element-plus/i
 import api from '@/utils/api'
 import { createPaymentQRCode, isWechatMethod } from '@/utils/payment'
 import PayMethodIcon from '@/components/PayMethodIcon.vue'
+import PaymentDialog from '@/components/PaymentDialog.vue'
 
 const loading = ref(false)
 const notice = ref('')
@@ -703,13 +701,16 @@ const refreshAll = async () => {
 // 订单列表自动刷新：有「已激活等短信」的订单时 3 秒刷一次，否则 10 秒一次；
 // 页面切到后台（不可见）时跳过，避免无意义请求。
 let ordersTimer = null
+let orderTick = 0
 const startOrdersAutoRefresh = () => {
   stopOrdersAutoRefresh()
   ordersTimer = setInterval(async () => {
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
     if (ordersLoading.value) return
     const waiting = orders.value.some(o => o.status === 'active' && !o.otp)
-    if (!waiting && Math.floor(Date.now() / 1000) % 10 !== 0) return
+    orderTick += 1
+    // 有等待短信的订单：每 3 秒刷新；否则每 3 个 tick（9 秒）静默刷新一次
+    if (!waiting && orderTick % 3 !== 0) return
     await loadOrders(true)
   }, 3000)
 }

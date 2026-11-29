@@ -6,7 +6,7 @@ import (
 )
 
 // 敏感配置值的读取兼容（线上事故复现）：
-// 老站 某站点 的 repo_sync_token 等 4 个 Token 被外部系统写成了
+// 老站 example.com 的 repo_sync_token 等 4 个 Token 被外部系统写成了
 // "enc:v1:" + AES-GCM 密文（密钥还不是当前 SECRET_KEY）。面板读取时不解密，
 // 把密文当 Token 发给 GitHub，得到 `401 Bad credentials` —— 看起来像 Token 失效，
 // 实际是存进去的值根本没被还原。这几条用例把读取侧的行为钉住。

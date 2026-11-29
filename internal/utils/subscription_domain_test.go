@@ -45,25 +45,25 @@ func setCfg(t *testing.T, db *gorm.DB, key, value string) {
 // 未配置订阅域名时回退到网站域名（旧行为不变）。
 func TestSubscriptionBaseURLFallsBackToSiteDomain(t *testing.T) {
 	db := setupSubDomainDB(t)
-	setCfg(t, db, "domain_name", "某站点")
-	req := httptest.NewRequest("GET", "https://某站点/api/v1/x", nil)
+	setCfg(t, db, "domain_name", "example.com")
+	req := httptest.NewRequest("GET", "https://example.com/api/v1/x", nil)
 
-	if got := SubscriptionBaseURL(req, db); got != "https://某站点" {
-		t.Errorf("SubscriptionBaseURL = %q, want https://某站点", got)
+	if got := SubscriptionBaseURL(req, db); got != "https://example.com" {
+		t.Errorf("SubscriptionBaseURL = %q, want https://example.com", got)
 	}
 }
 
 // 配置订阅域名后，订阅链接走订阅域名；网站域名不受影响（GetBuildBaseURL 仍返回网站域名）。
 func TestSubscriptionBaseURLPrefersSubscriptionDomain(t *testing.T) {
 	db := setupSubDomainDB(t)
-	setCfg(t, db, "domain_name", "某站点")
-	setCfg(t, db, SubscriptionDomainKey, "https://某站点")
-	req := httptest.NewRequest("GET", "https://某站点/api/v1/x", nil)
+	setCfg(t, db, "domain_name", "example.com")
+	setCfg(t, db, SubscriptionDomainKey, "https://example.com")
+	req := httptest.NewRequest("GET", "https://example.com/api/v1/x", nil)
 
-	if got := SubscriptionBaseURL(req, db); got != "https://某站点" {
-		t.Errorf("SubscriptionBaseURL = %q, want https://某站点", got)
+	if got := SubscriptionBaseURL(req, db); got != "https://example.com" {
+		t.Errorf("SubscriptionBaseURL = %q, want https://example.com", got)
 	}
-	if got := GetBuildBaseURL(req, db); got != "https://某站点" {
+	if got := GetBuildBaseURL(req, db); got != "https://example.com" {
 		t.Errorf("网站域名链路不应被订阅域名影响: GetBuildBaseURL = %q", got)
 	}
 }
@@ -71,20 +71,20 @@ func TestSubscriptionBaseURLPrefersSubscriptionDomain(t *testing.T) {
 // 不带 scheme 的配置自动补 https；结尾斜杠被去掉。
 func TestSubscriptionBaseURLNormalizesValue(t *testing.T) {
 	db := setupSubDomainDB(t)
-	setCfg(t, db, SubscriptionDomainKey, "某站点/")
-	req := httptest.NewRequest("GET", "https://某站点/x", nil)
+	setCfg(t, db, SubscriptionDomainKey, "example.com/")
+	req := httptest.NewRequest("GET", "https://example.com/x", nil)
 
-	if got := SubscriptionBaseURL(req, db); got != "https://某站点" {
-		t.Errorf("SubscriptionBaseURL = %q, want https://某站点", got)
+	if got := SubscriptionBaseURL(req, db); got != "https://example.com" {
+		t.Errorf("SubscriptionBaseURL = %q, want https://example.com", got)
 	}
 }
 
 // 域名池：主域名在前 → 备用（逗号/换行分隔）→ 网站域名兜底；去重、封顶 5 个。
 func TestSubscriptionBaseURLsPool(t *testing.T) {
 	db := setupSubDomainDB(t)
-	setCfg(t, db, "domain_name", "某站点")
-	setCfg(t, db, SubscriptionDomainKey, "https://某站点")
-	setCfg(t, db, SubscriptionBackupDomainsKey, "某站点,\n https://某站点 ;\nicandoit.eu.org")
+	setCfg(t, db, "domain_name", "example.com")
+	setCfg(t, db, SubscriptionDomainKey, "https://example.com")
+	setCfg(t, db, SubscriptionBackupDomainsKey, "example.com,\n https://example.com ;\nicandoit.eu.org")
 	// 用「不在配置内」的请求域名，钉住"没有提升时的基础顺序"。
 	// （请求域名命中配置内域名时会被提到第 2 位，见
 	//   TestSubscriptionBaseURLsPromotesRequestHost）
@@ -93,10 +93,10 @@ func TestSubscriptionBaseURLsPool(t *testing.T) {
 
 	got := SubscriptionBaseURLs(req, db)
 	want := []string{
-		"https://某站点",
-		"https://某站点",
+		"https://example.com",
+		"https://example.com",
 		"https://icandoit.eu.org",
-		"https://某站点",
+		"https://example.com",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("SubscriptionBaseURLs = %v, want %v（主域名在前、去重、网站域名兜底）", got, want)
@@ -106,34 +106,34 @@ func TestSubscriptionBaseURLsPool(t *testing.T) {
 // 无请求上下文（异步/邮件场景）：只用配置值。
 func TestSubscriptionBaseURLWithoutRequest(t *testing.T) {
 	db := setupSubDomainDB(t)
-	setCfg(t, db, SubscriptionDomainKey, "某站点")
-	if got := SubscriptionBaseURL(nil, db); got != "https://某站点" {
-		t.Errorf("SubscriptionBaseURL(nil) = %q, want https://某站点", got)
+	setCfg(t, db, SubscriptionDomainKey, "example.com")
+	if got := SubscriptionBaseURL(nil, db); got != "https://example.com" {
+		t.Errorf("SubscriptionBaseURL(nil) = %q, want https://example.com", got)
 	}
 
 	db2 := setupSubDomainDBNamed(t, t.Name()+"-fallback")
-	setCfg(t, db2, "domain_name", "某站点")
-	if got := SubscriptionBaseURL(nil, db2); got != "https://某站点" {
+	setCfg(t, db2, "domain_name", "example.com")
+	if got := SubscriptionBaseURL(nil, db2); got != "https://example.com" {
 		t.Errorf("未配置订阅域名时应回退网站域名，got %q", got)
 	}
 }
 
 // 用户「服务器线路」里能选到的域名必须**全部**下发，不能被上限截断：
 // 线上配置是 主域名 + 5 个备用 + 网站域名兜底，旧上限 5 会把最后一条（例如
-// 某站点）悄悄丢掉 —— 用户在设置里正好切到那条线路时，后端下发的订阅地址
+// example.com）悄悄丢掉 —— 用户在设置里正好切到那条线路时，后端下发的订阅地址
 // 里根本没有它，客户端只能继续撞旧域名（「换了线路还是拉取失败」）。
 func TestSubscriptionBaseURLsKeepsEverySelectableLine(t *testing.T) {
 	db := setupSubDomainDB(t)
-	setCfg(t, db, "domain_name", "某站点")
-	setCfg(t, db, SubscriptionDomainKey, "https://某站点")
+	setCfg(t, db, "domain_name", "example.com")
+	setCfg(t, db, SubscriptionDomainKey, "https://example.com")
 	setCfg(t, db, SubscriptionBackupDomainsKey,
-		"某站点, 某站点, 某站点, 某站点, 某站点")
-	req := httptest.NewRequest("GET", "https://某站点/x", nil)
+		"example.com, example.com, example.com, example.com, example.com")
+	req := httptest.NewRequest("GET", "https://example.com/x", nil)
 
 	got := SubscriptionBaseURLs(req, db)
 	for _, host := range []string{
-		"某站点", "某站点", "某站点",
-		"某站点", "某站点", "某站点",
+		"example.com", "example.com", "example.com",
+		"example.com", "example.com", "example.com",
 	} {
 		found := false
 		for _, base := range got {
@@ -156,25 +156,25 @@ func TestSubscriptionBaseURLsKeepsEverySelectableLine(t *testing.T) {
 // 「订阅地址打不开 → 更新失败」。
 func TestSubscriptionBaseURLsPromotesRequestHost(t *testing.T) {
 	db := setupSubDomainDB(t)
-	setCfg(t, db, "domain_name", "某站点")
-	setCfg(t, db, SubscriptionDomainKey, "https://某站点")
-	setCfg(t, db, SubscriptionBackupDomainsKey, "某站点, 某站点, 某站点")
-	// 客户端是通过 某站点 访问的（说明它在当前网络可达）
-	req := httptest.NewRequest("GET", "https://某站点/api/v1/user/subscribe", nil)
-	req.Host = "某站点"
+	setCfg(t, db, "domain_name", "example.com")
+	setCfg(t, db, SubscriptionDomainKey, "https://example.com")
+	setCfg(t, db, SubscriptionBackupDomainsKey, "example.com, example.com, example.com")
+	// 客户端是通过 example.com 访问的（说明它在当前网络可达）
+	req := httptest.NewRequest("GET", "https://example.com/api/v1/user/subscribe", nil)
+	req.Host = "example.com"
 
 	got := SubscriptionBaseURLs(req, db)
 	if len(got) < 3 {
 		t.Fatalf("前置条件：至少有 3 个域名，实际 %v", got)
 	}
-	if got[0] != "https://某站点" {
+	if got[0] != "https://example.com" {
 		t.Errorf("主订阅域名必须仍排第一，实际 %v", got)
 	}
-	if !strings.Contains(got[1], "某站点") {
+	if !strings.Contains(got[1], "example.com") {
 		t.Errorf("请求所用域名应被提到第 2 位，实际 %v", got)
 	}
 	// 其余域名一个都不能丢
-	for _, want := range []string{"某站点", "某站点", "某站点"} {
+	for _, want := range []string{"example.com", "example.com", "example.com"} {
 		found := false
 		for _, b := range got {
 			if strings.Contains(b, want) {
@@ -192,9 +192,9 @@ func TestSubscriptionBaseURLsPromotesRequestHost(t *testing.T) {
 // 让别人客户端去拉自己服务器的内容）。只有配置过的域名才会被提前。
 func TestSubscriptionBaseURLsNeverInjectsUnknownHost(t *testing.T) {
 	db := setupSubDomainDB(t)
-	setCfg(t, db, "domain_name", "某站点")
-	setCfg(t, db, SubscriptionDomainKey, "https://某站点")
-	setCfg(t, db, SubscriptionBackupDomainsKey, "某站点, 某站点")
+	setCfg(t, db, "domain_name", "example.com")
+	setCfg(t, db, SubscriptionDomainKey, "https://example.com")
+	setCfg(t, db, SubscriptionBackupDomainsKey, "example.com, example.com")
 	req := httptest.NewRequest("GET", "https://evil.example/x", nil)
 	req.Host = "evil.example"
 	req.Header.Set("X-Forwarded-Host", "evil.example")
@@ -205,7 +205,7 @@ func TestSubscriptionBaseURLsNeverInjectsUnknownHost(t *testing.T) {
 			t.Fatalf("未知域名绝不能进列表（Host 注入），实际 %v", got)
 		}
 	}
-	if got[0] != "https://某站点" {
+	if got[0] != "https://example.com" {
 		t.Errorf("主域名应仍排第一，实际 %v", got)
 	}
 }
@@ -213,14 +213,14 @@ func TestSubscriptionBaseURLsNeverInjectsUnknownHost(t *testing.T) {
 // 请求用的就是主域名时顺序不变（不需要提升）
 func TestSubscriptionBaseURLsKeepOrderWhenRequestUsesPrimary(t *testing.T) {
 	db := setupSubDomainDB(t)
-	setCfg(t, db, "domain_name", "某站点")
-	setCfg(t, db, SubscriptionDomainKey, "https://某站点")
-	setCfg(t, db, SubscriptionBackupDomainsKey, "某站点, 某站点")
-	req := httptest.NewRequest("GET", "https://某站点/x", nil)
-	req.Host = "某站点"
+	setCfg(t, db, "domain_name", "example.com")
+	setCfg(t, db, SubscriptionDomainKey, "https://example.com")
+	setCfg(t, db, SubscriptionBackupDomainsKey, "sub.example.com, cdn.example.com")
+	req := httptest.NewRequest("GET", "https://example.com/x", nil)
+	req.Host = "example.com"
 
 	got := SubscriptionBaseURLs(req, db)
-	want := []string{"https://某站点", "https://某站点", "https://某站点"}
+	want := []string{"https://example.com", "https://sub.example.com", "https://cdn.example.com"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("主域名请求时顺序不应变化，got %v want %v", got, want)
 	}

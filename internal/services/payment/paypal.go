@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"cboard-go/internal/core/database"
 	"cboard-go/internal/models"
+	"cboard-go/internal/utils"
 )
 
 // ============================================================
@@ -64,6 +66,14 @@ func NewPayPalService(paymentConfig *models.PaymentConfig) (*PayPalService, erro
 			}
 			if wid, ok := cfg["webhook_id"].(string); ok && wid != "" {
 				svc.webhookID = wid
+			}
+		}
+	}
+	// return_url 未配置时用站点域名兜底（脱敏提交曾留下无法解析的占位域名）
+	if svc.returnURL == "" {
+		if db := database.GetDB(); db != nil {
+			if dom := utils.GetDomainFromDB(db); dom != "" {
+				svc.returnURL = "https://" + dom + "/payment/return"
 			}
 		}
 	}

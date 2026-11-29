@@ -20,7 +20,7 @@ func parseNodeConfigForTest(t *testing.T, config string) map[string]interface{} 
 func TestNormalizeCustomNodeConfigConfigWinsOverStaleColumns(t *testing.T) {
 	config := `{"Name":"美国家庭专线","Type":"socks","Server":"basic-vip.miyavip.vip","Port":8001,"UUID":"dXNlcjpwYXNz","UDP":true}`
 
-	gotConfig, protocol, domain, port := normalizeCustomNodeConfig(config, "socks", "某站点", 8001)
+	gotConfig, protocol, domain, port := normalizeCustomNodeConfig(config, "socks", "example.com", 8001)
 
 	data := parseNodeConfigForTest(t, gotConfig)
 	if data["Server"] != "basic-vip.miyavip.vip" {
@@ -55,10 +55,10 @@ func TestNormalizeCustomNodeConfigPortChangeIsKept(t *testing.T) {
 func TestNormalizeCustomNodeConfigFillsMissingKeys(t *testing.T) {
 	config := `{"Name":"只有名字"}`
 
-	gotConfig, protocol, domain, port := normalizeCustomNodeConfig(config, "vless", "某站点", 443)
+	gotConfig, protocol, domain, port := normalizeCustomNodeConfig(config, "vless", "example.com", 443)
 
 	data := parseNodeConfigForTest(t, gotConfig)
-	if data["Server"] != "某站点" {
+	if data["Server"] != "example.com" {
 		t.Fatalf("缺失的 Server 未被补全：%v", data["Server"])
 	}
 	if data["Type"] != "vless" {
@@ -67,26 +67,26 @@ func TestNormalizeCustomNodeConfigFillsMissingKeys(t *testing.T) {
 	if data["Port"] != float64(443) {
 		t.Fatalf("缺失的 Port 未被补全：%v", data["Port"])
 	}
-	if protocol != "vless" || domain != "某站点" || port != 443 {
+	if protocol != "vless" || domain != "example.com" || port != 443 {
 		t.Fatalf("返回值未补全：protocol=%s domain=%s port=%d", protocol, domain, port)
 	}
 }
 
 // 历史数据常用 add/address 等别名键：规范化后值不变，且补上标准键。
 func TestNormalizeCustomNodeConfigCanonicalizesAliasKeys(t *testing.T) {
-	config := `{"Type":"vmess","add":"某站点","port":"8443"}`
+	config := `{"Type":"vmess","add":"example.com","port":"8443"}`
 
 	gotConfig, _, domain, port := normalizeCustomNodeConfig(config, "", "", 0)
 
 	data := parseNodeConfigForTest(t, gotConfig)
-	if data["Server"] != "某站点" {
+	if data["Server"] != "example.com" {
 		t.Fatalf("别名键 add 的值被改写：%v", data["Server"])
 	}
-	if data["add"] != "某站点" {
+	if data["add"] != "example.com" {
 		t.Fatalf("别名键 add 被改动：%v", data["add"])
 	}
-	if domain != "某站点" {
-		t.Fatalf("domain 期望 某站点，实际 %s", domain)
+	if domain != "example.com" {
+		t.Fatalf("domain 期望 example.com，实际 %s", domain)
 	}
 	if port != 8443 {
 		t.Fatalf("字符串端口 8443 未识别：%d", port)
@@ -97,12 +97,12 @@ func TestNormalizeCustomNodeConfigCanonicalizesAliasKeys(t *testing.T) {
 // 先写进 config，再走规范化，最终 config 与三列都应是显式值。
 // 这条与「旧列值不得覆盖 config」互为补充，避免修 A 引入 B。
 func TestExplicitNodeConfigOverridesBeatConfig(t *testing.T) {
-	config := `{"Type":"socks","Server":"某站点","Port":8001,"UUID":"dXNlcjpwYXNz"}`
+	config := `{"Type":"socks","Server":"example.com","Port":8001,"UUID":"dXNlcjpwYXNz"}`
 
 	gotConfig, protocol, domain, port := normalizeCustomNodeConfig(
-		applyExplicitNodeConfigOverrides(config, "http", "某站点", 9000),
+		applyExplicitNodeConfigOverrides(config, "http", "example.com", 9000),
 		"http",
-		"某站点",
+		"example.com",
 		9000,
 	)
 
@@ -110,13 +110,13 @@ func TestExplicitNodeConfigOverridesBeatConfig(t *testing.T) {
 	if data["Type"] != "http" {
 		t.Fatalf("显式提交的协议未写进 config：%v", data["Type"])
 	}
-	if data["Server"] != "某站点" {
+	if data["Server"] != "example.com" {
 		t.Fatalf("显式提交的地址未写进 config：%v", data["Server"])
 	}
 	if data["Port"] != float64(9000) {
 		t.Fatalf("显式提交的端口未写进 config：%v", data["Port"])
 	}
-	if protocol != "http" || domain != "某站点" || port != 9000 {
+	if protocol != "http" || domain != "example.com" || port != 9000 {
 		t.Fatalf("列值未跟随显式提交：protocol=%s domain=%s port=%d", protocol, domain, port)
 	}
 }
@@ -129,7 +129,7 @@ func TestUpdatePathKeepsEditedConfigWhenNoExplicitFields(t *testing.T) {
 	gotConfig, protocol, domain, port := normalizeCustomNodeConfig(
 		applyExplicitNodeConfigOverrides(edited, "socks", "", 0),
 		"socks",
-		"某站点",
+		"example.com",
 		8001,
 	)
 
@@ -150,14 +150,14 @@ func TestNormalizeCustomNodeConfigPassesThroughUnparsable(t *testing.T) {
 	}{
 		{"空配置", ""},
 		{"仅空白", "   "},
-		{"非 JSON（历史脏数据）", "某站点"},
+		{"非 JSON（历史脏数据）", "example.com"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			gotConfig, protocol, domain, port := normalizeCustomNodeConfig(tc.config, "socks", "某站点", 8001)
+			gotConfig, protocol, domain, port := normalizeCustomNodeConfig(tc.config, "socks", "example.com", 8001)
 			if gotConfig != tc.config {
 				t.Fatalf("config 被改写：期望 %q，实际 %q", tc.config, gotConfig)
 			}
-			if protocol != "socks" || domain != "某站点" || port != 8001 {
+			if protocol != "socks" || domain != "example.com" || port != 8001 {
 				t.Fatalf("传入值被改动：protocol=%s domain=%s port=%d", protocol, domain, port)
 			}
 		})

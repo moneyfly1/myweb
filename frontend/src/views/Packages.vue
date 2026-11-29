@@ -400,95 +400,16 @@
         </FormActionBar>
       </template>
     </AppDialog>
-    <AppDialog
+    <PaymentDialog
       v-model="paymentQRVisible"
-      title="扫码支付"
-      width="520px"
-      mobile-width="92%"
-      :loading="isCheckingPayment"
-      class="payment-qr-dialog"
+      :payment-url="paymentUrl"
+      :payment-method="currentOrder?.payment_method || paymentMethod"
+      :order-no="currentOrder?.order_no || orderInfo.orderNo"
+      :amount="getOrderPayAmount(currentOrder || orderInfo)"
+      :is-mobile="isMobile"
+      @check="checkPaymentStatus"
       @close="handlePaymentQRClose"
-    >
-      <div class="payment-qr-container">
-        <div class="payment-summary-card">
-          <div class="summary-header">
-            <div>
-              <div class="summary-label">支付金额</div>
-              <div class="summary-amount">¥{{ getOrderPayAmount(currentOrder || orderInfo).toFixed(2) }}</div>
-            </div>
-            <div class="summary-badge">
-              {{ currentOrder?.package_name || orderInfo.packageName }}
-            </div>
-          </div>
-          <div class="summary-meta">
-            <div class="meta-item">
-              <span class="meta-key">订单号</span>
-              <span class="meta-value">{{ currentOrder?.order_no || orderInfo.orderNo }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-key">支付方式</span>
-              <span class="meta-value">{{ getPaymentMethodDisplayName(currentOrder?.payment_method || paymentMethod) }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="qr-panel">
-          <div class="qr-panel-header">
-            <h4 v-if="isPaymentPageUrl && paymentUrl">请在页面中完成支付</h4>
-            <h4 v-else class="qr-scan-title"><PayMethodIcon :method="currentOrder?.payment_method || paymentMethod" />请使用{{ getPaymentMethodDisplayName(currentOrder?.payment_method || paymentMethod) }}扫码</h4>
-            <p>支付完成后会自动刷新购买结果</p>
-          </div>
-          <div class="qr-code-wrapper" :class="{ 'iframe-mode': isPaymentPageUrl && paymentUrl }">
-            <div v-if="isPaymentPageUrl && paymentUrl" class="payment-page-iframe">
-              <iframe
-                ref="paymentIframe"
-                :src="paymentUrl"
-                frameborder="0"
-                scrolling="auto"
-                class="payment-iframe"
-                @load="onIframeLoad"
-              ></iframe>
-            </div>
-            <div v-else-if="paymentQRCode" class="qr-code">
-              <img
-                :src="qrDisplaySrc(paymentQRCode)"
-                alt="支付二维码"
-                :title="getPaymentMethodDisplayName(currentOrder?.payment_method || paymentMethod) + '二维码'"
-                @error="onImageError"
-                @load="onImageLoad"
-              />
-            </div>
-            <div v-else class="qr-loading">
-              <el-icon class="is-loading"><Loading /></el-icon>
-              <p>正在生成二维码...</p>
-            </div>
-          </div>
-          <div class="payment-tips" v-if="!isPaymentPageUrl">
-            <p class="tip-text"><PayMethodIcon :method="currentOrder?.payment_method || paymentMethod" /><span>请使用{{ getPaymentMethodDisplayName(currentOrder?.payment_method || paymentMethod) }}扫码支付</span></p>
-          </div>
-          <div class="payment-actions-container" v-if="isMobile && paymentUrl && (currentOrder?.payment_method === 'alipay' || paymentUrl.includes('alipay'))">
-            <el-button
-              type="success"
-              size="default"
-              class="payment-btn alipay-btn"
-              @click="openAlipayApp"
-            >
-              <el-icon class="btn-icon"><Wallet /></el-icon>
-              打开支付宝App
-            </el-button>
-          </div>
-        </div>
-      </div>
-      <template #footer>
-        <FormActionBar
-          :loading="isCheckingPayment"
-          cancel-text="关闭"
-          submit-text="检查支付状态"
-          @cancel="paymentQRVisible = false"
-          @submit="checkPaymentStatus"
-        />
-      </template>
-    </AppDialog>
+    />
     <AppDialog
       v-model="successDialogVisible"
       title="购买成功"
@@ -1269,7 +1190,10 @@ export default {
         if (order.status === 'paid') {
           purchaseDialogVisible.value = false
           if (order.remaining_balance !== undefined) {
-            userBalance.value = order.remaining_balance
+            userBalance.value = parseFloat(order.remaining_balance) || 0
+          } else {
+            // 后端不返回 remaining_balance：主动刷新余额（缓存加 force）
+            if (typeof loadUserBalance === 'function') await loadUserBalance({ force: true })
           }
           await markOrderPaid('购买成功！订单已支付')
         } else if (order.payment_url || order.payment_qr_code) {

@@ -26,7 +26,7 @@ func TestDeviceLimitZeroMeansRefuse(t *testing.T) {
 
 	mfUA := "MoneyFly/2.2.25 (Windows NT 10.0; Win64; x64)"
 	dm := device.NewDeviceManager()
-	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "10.0.0.1", "clash",
+	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "203.0.113.1", "clash",
 		map[string]string{"X-MF-Device-Id": "dev-1"}); err != nil {
 		t.Fatalf("记录设备失败: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestDeviceLimitZeroMeansRefuse(t *testing.T) {
 	svc.refreshSystemConfig()
 
 	// 上限 0：即便这台设备早就登记过，也只给错误节点（没有任何可用节点）
-	ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "10.0.0.1", mfUA,
+	ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "203.0.113.1", mfUA,
 		map[string]string{"X-MF-Device-Id": "dev-1"})
 	if ctx.Status != StatusDeviceOverLimit {
 		t.Fatalf("上限 0 应判为拒绝（超限），实际状态 %v", ctx.Status)
@@ -75,11 +75,11 @@ func TestDeviceLimitFollowsSubscriptionValue(t *testing.T) {
 	svc.refreshSystemConfig()
 
 	use := func(id string) SubscriptionStatus {
-		ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "10.0.0.9", mfUA,
+		ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "203.0.113.9", mfUA,
 			map[string]string{"X-MF-Device-Id": id})
 		if ctx.Status == StatusNormal {
 			// 放行的设备会被登记（真实路径里由 handler 负责登记，这里显式补上）
-			if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "10.0.0.9", "clash",
+			if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "203.0.113.9", "clash",
 				map[string]string{"X-MF-Device-Id": id}); err != nil {
 				t.Fatalf("记录设备 %s 失败: %v", id, err)
 			}

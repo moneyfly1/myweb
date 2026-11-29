@@ -222,94 +222,16 @@
       </div>
     </template>
   </AppDrawer>
-  <AppDialog
+  <PaymentDialog
     v-model="paymentQRVisible"
-    title="扫码支付"
-    width="520px"
-    mobile-width="92%"
-    class="payment-qr-dialog"
-    :loading="false"
-  >
-    <div class="payment-qr-container" v-if="upgradeOrder">
-      <div class="payment-summary-card">
-        <div class="summary-header">
-          <div>
-            <div class="summary-label">支付金额</div>
-            <div class="summary-amount">¥{{ parseFloat(upgradeOrder.actual_payment_amount || upgradeOrder.amount || 0).toFixed(2) }}</div>
-          </div>
-          <div class="summary-badge" v-if="upgradeOrder.additional_devices">
-            +{{ upgradeOrder.additional_devices }}个设备
-          </div>
-        </div>
-        <div class="summary-meta">
-          <div class="meta-item">
-            <span class="meta-key">订单号</span>
-            <span class="meta-value">{{ upgradeOrder.order_no }}</span>
-          </div>
-          <div class="meta-item" v-if="upgradeOrder.additional_devices">
-            <span class="meta-key">升级内容</span>
-            <span class="meta-value">增加 {{ upgradeOrder.additional_devices }} 个设备</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="qr-panel">
-        <div class="qr-panel-header">
-          <h4 v-if="isPaymentPageUrl">请在页面中完成支付</h4>
-          <h4 v-else class="qr-scan-title"><PayMethodIcon :method="scanPayName" />{{ payScanTitle }}</h4>
-          <p>支付完成后会自动刷新升级结果</p>
-        </div>
-        <div class="qr-code-wrapper" :class="{ 'iframe-mode': isPaymentPageUrl }">
-          <div v-if="isPaymentPageUrl" class="payment-page-iframe">
-            <iframe
-              :src="paymentUrl"
-              frameborder="0"
-              scrolling="auto"
-              @load="startPaymentStatusCheck"
-            ></iframe>
-          </div>
-          <div v-else-if="paymentQRCode" class="qr-code">
-            <img
-              :src="qrDisplaySrc(paymentQRCode)"
-              alt="支付二维码"
-              :title="payScanTitle"
-              @error="onImageError"
-              @load="onImageLoad"
-            />
-          </div>
-          <div v-else class="qr-loading">
-            <el-icon class="is-loading" :size="32"><Loading /></el-icon>
-            <p>正在生成二维码...</p>
-          </div>
-        </div>
-        <div class="payment-tips" v-if="!isPaymentPageUrl">
-          <p class="tip-text"><PayMethodIcon :method="scanPayName" /><span>{{ payScanTitle }}支付</span></p>
-        </div>
-        <div class="payment-actions-container" v-if="isMobile && paymentUrl">
-          <el-button
-            v-if="isAlipayScan"
-            type="success"
-            size="large"
-            class="payment-btn alipay-btn"
-            @click="openAlipayApp"
-          >
-            <el-icon class="btn-icon"><Wallet /></el-icon>
-            跳转支付宝App支付
-          </el-button>
-          <el-button
-            v-else
-            type="success"
-            size="large"
-            class="payment-btn wechat-btn"
-            @click="openWechatTip"
-          >
-            <el-icon class="btn-icon"><ChatDotRound /></el-icon>
-            打开微信扫一扫
-          </el-button>
-        </div>
-      </div>
-    </div>
-  </AppDialog>
+    :payment-url="paymentUrl"
+    :payment-method="upgradeOrder?.payment_method || paymentMethod"
+    :order-no="upgradeOrder?.order_no || ''"
+    :amount="parseFloat(upgradeOrder?.actual_payment_amount || upgradeOrder?.amount || 0)"
+    :is-mobile="isMobile"
+    @check="startPaymentStatusCheck"
+    @close="cleanupPaymentStatusCheck"
+  />
 </template>
 
 <script setup>
@@ -319,6 +241,7 @@ import { Loading, Wallet, InfoFilled, Plus, Minus, Right, Timer, ChatDotRound } 
 import { orderAPI, parsePaymentMethods, useApi, userAPI, userLevelAPI, cachedAPI, pendingPaymentStorage } from '@/utils/api'
 import { formatDateTimeSafe, getRemainingDays as getRemainingDaysUtil } from '@/utils/date'
 import PayMethodIcon from '@/components/PayMethodIcon.vue'
+import PaymentDialog from '@/components/PaymentDialog.vue'
 import { safeNavigate } from '@/utils/safeOpen'
 import { usePaymentStatusPolling } from '@/composables/usePaymentStatusPolling'
 import { useMobile } from '@/composables/useMobile'

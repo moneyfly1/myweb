@@ -462,7 +462,7 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="VPS IP / 域名" required>
-                  <el-input v-model="vpsForm.ssh_host" placeholder="如: 203.0.113.38 或 某站点" />
+                  <el-input v-model="vpsForm.ssh_host" placeholder="如: 203.0.113.38 或 example.com" />
                 </el-form-item>
                 <div class="inline-fields-row">
                   <el-form-item label="SSH 端口" class="flex-1">

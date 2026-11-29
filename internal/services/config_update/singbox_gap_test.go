@@ -16,7 +16,7 @@ func TestSingBoxDoesNotRenderWireGuard(t *testing.T) {
 	wg := &ProxyNode{
 		Type: "wireguard", Name: "wg-1", Server: "1.2.3.4", Port: 51820,
 		Options: map[string]any{
-			"private-key": "priv", "public-key": "pub", "ip": "10.0.0.2/32",
+			"private-key": "priv", "public-key": "pub", "ip": "203.0.113.2/32",
 		},
 	}
 	svc := &ConfigUpdateService{}
@@ -106,7 +106,7 @@ func TestSingBoxRendersAnyTLS(t *testing.T) {
 	}
 	node := &ProxyNode{
 		Type: "anytls", Name: "anytls-1", Server: "1.2.3.4", Port: 443, Password: "pw", TLS: true,
-		Options: map[string]any{"sni": "某站点"},
+		Options: map[string]any{"sni": "example.com"},
 	}
 	svc := &ConfigUpdateService{}
 	out := svc.generateSingBoxConfig([]*ProxyNode{node})
@@ -134,8 +134,8 @@ func TestSingBoxRendersAnyTLS(t *testing.T) {
 	if !ok || tls["enabled"] != true {
 		t.Fatalf("anytls 出站缺 TLS 块或未启用: %+v", ob["tls"])
 	}
-	if tls["server_name"] != "某站点" {
-		t.Errorf("anytls TLS server_name = %v, want 某站点", tls["server_name"])
+	if tls["server_name"] != "example.com" {
+		t.Errorf("anytls TLS server_name = %v, want example.com", tls["server_name"])
 	}
 	// 结构校验层必须放行
 	if err := validateFormatPayload(FmtSingBox, out); err != nil {

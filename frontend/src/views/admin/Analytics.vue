@@ -524,7 +524,7 @@
           <el-button size="small" :loading="notify.previewing" @click="previewNotify()">生成预览（不发送）</el-button>
         </div>
         <div v-if="notify.preview?.subject" class="an-preview__subject">{{ notify.preview.subject }}</div>
-        <div v-if="notify.preview?.content" class="an-preview__body" v-html="notify.preview.content"></div>
+        <div v-if="notify.preview?.content" class="an-preview__body" v-html="safePreviewHtml"></div>
         <div v-else class="an-sub">点「生成预览」先看渲染结果（含各平台加速镜像下载地址），确认后再发送。</div>
       </div>
 
@@ -566,6 +566,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from '@/utils/elementPlusServices'
+import { sanitizeEmailHtml } from '@/utils/sanitizeHtml'
 import {
   Refresh, User, TrendCharts, DataAnalysis, Monitor, Download, Top, Bottom, Search
 } from '@element-plus/icons-vue'
@@ -781,6 +782,8 @@ const isOfficialClient = (label) => {
 }
 
 /// 给「选中的用户」或「指定用户」发升级通知：直接进预览抽屉，确认后才发送
+// 邮件预览 HTML 必须净化（后端渲染整封邮件，含管理员备注/模板插值）
+const safePreviewHtml = computed(() => sanitizeEmailHtml(notify.preview?.content || ''))
 const notifySelectedUsers = (rows) => {
   const list = (rows && rows.length ? rows : selectedUsers.value) || []
   const ids = [...new Set(list.map(r => r.user_id).filter(Boolean))]

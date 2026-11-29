@@ -929,16 +929,20 @@ export default {
         paymentManualFocusHandler = null
       }
     }
-    const cleanupPaymentStatusCheck = () => {
-      cleanupPaymentManualWatchers()
-    }
-    const { startPolling: startPaymentStatusCheck } = usePaymentStatusPolling({
+    const { startPolling: startPaymentStatusCheck, clearPolling: clearPaymentPolling } = usePaymentStatusPolling({
       intervalMs: 2000,
       timeoutMs: 30 * 60 * 1000,
       shouldPoll: () => !!selectedOrder.value?.order_no,
       poll: () => checkPaymentStatus(),
       onCleanup: cleanupPaymentManualWatchers,
     })
+    const cleanupPaymentStatusCheck = () => {
+      // 关键：必须清掉 usePaymentStatusPolling 的 interval，否则支付成功后
+      // shouldPoll 仍为 true（selectedOrder 还在），每 2 秒重复弹「支付成功」
+      clearPaymentPolling()
+      cleanupPaymentManualWatchers()
+    }
+
     const generateQRCode = async (url) => {
       try {
         return await createPaymentQRCode(url)

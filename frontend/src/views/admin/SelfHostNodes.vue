@@ -361,7 +361,7 @@
         </el-form-item>
         <template v-if="vpsMode === 'domain'">
           <el-form-item label="域名（需已解析到本 VPS）">
-            <el-input v-model="vpsForm.domain" placeholder="如: 某站点" />
+            <el-input v-model="vpsForm.domain" placeholder="如: example.com" />
             <div class="form-tip">留空则跳过 TLS 证书（只部署无域名协议）</div>
           </el-form-item>
           <el-form-item label="证书邮箱（acme）">
@@ -398,7 +398,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="VPS IP / 域名" required>
-          <el-input v-model="vpsForm.ssh_host" placeholder="如: 203.0.113.38 或 某站点" />
+          <el-input v-model="vpsForm.ssh_host" placeholder="如: 203.0.113.38 或 example.com" />
         </el-form-item>
         <div class="inline-fields-row">
           <el-form-item label="SSH 端口" class="flex-1">

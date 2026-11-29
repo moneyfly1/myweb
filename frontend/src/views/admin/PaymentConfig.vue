@@ -387,7 +387,7 @@
             </el-form-item>
           </template>
           <el-form-item label="网关地址">
-            <el-input v-model="configForm.yipay_gateway_url" placeholder="例如：https://某站点" />
+            <el-input v-model="configForm.yipay_gateway_url" placeholder="例如：https://example.com" />
           </el-form-item>
         </template>
         <template v-if="configForm.pay_type === 'codepay'">
@@ -426,7 +426,7 @@
             <el-input v-model="configForm.merchant_private_key" type="password" show-password placeholder="请输入码支付商户密钥 (key)" />
           </el-form-item>
           <el-form-item label="网关地址">
-            <el-input v-model="configForm.codepay_gateway_url" placeholder="例如：https://某站点" />
+            <el-input v-model="configForm.codepay_gateway_url" placeholder="例如：https://example.com" />
             <div class="form-tip">填写官网地址，系统自动拼接 API 路径。</div>
           </el-form-item>
         </template>

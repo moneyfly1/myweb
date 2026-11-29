@@ -63,7 +63,7 @@ func TestTargetPathAccessors(t *testing.T) {
 func TestBuildInstallScriptUsesConfiguredPaths(t *testing.T) {
 	t.Setenv(envConfDir, "/opt/singbox/conf")
 	script, err := BuildInstallScript(ScriptConfig{
-		PanelBaseURL: "https://某站点",
+		PanelBaseURL: "https://example.com",
 		InstallID:    "test-install",
 		Token:        "test-token",
 		Protocol:     "vless-ws",
@@ -89,12 +89,12 @@ func TestBuildXrayInstallScriptUsesConfiguredPaths(t *testing.T) {
 	t.Setenv(envAcmeHome, "/opt/acme")
 
 	script, err := BuildXrayInstallScript(XrayScriptConfig{
-		PanelBaseURL: "https://某站点",
+		PanelBaseURL: "https://example.com",
 		InstallID:    "test-xray",
 		Token:        "test-token",
-		Domain:       "某站点",
+		Domain:       "example.com",
 		Email:        "admin@example.com",
-		Protocols:    []XrayProtocol{{Key: "vless-ws", Port: 443, Domain: "某站点", Password: "uuid-test", WS: "/ws-test"}},
+		Protocols:    []XrayProtocol{{Key: "vless-ws", Port: 443, Domain: "example.com", Password: "uuid-test", WS: "/ws-test"}},
 		GeneratedAt:  time.Now(),
 	})
 	if err != nil {

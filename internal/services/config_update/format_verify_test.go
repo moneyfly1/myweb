@@ -65,9 +65,9 @@ func TestFormatValidatorsAcceptGoodPayloads(t *testing.T) {
 	svc, _ := setupSelfCheckTest(t, nil)
 	nodes := []*ProxyNode{
 		mkSS("香港-ss"),
-		{Name: "美国-trojan", Type: "trojan", Server: "某站点", Port: 443, Password: "pw", TLS: true, Options: map[string]any{}},
-		{Name: "日本-vmess", Type: "vmess", Server: "某站点", Port: 443, UUID: "11111111-2222-4333-8444-555555555555", Cipher: "auto", Network: "tcp", Options: map[string]any{"alterId": 0}},
-		{Name: "新加坡-vless", Type: "vless", Server: "某站点", Port: 443, UUID: "11111111-2222-4333-8444-555555555555", Options: map[string]any{"encryption": "none"}},
+		{Name: "美国-trojan", Type: "trojan", Server: "example.com", Port: 443, Password: "pw", TLS: true, Options: map[string]any{}},
+		{Name: "日本-vmess", Type: "vmess", Server: "example.com", Port: 443, UUID: "11111111-2222-4333-8444-555555555555", Cipher: "auto", Network: "tcp", Options: map[string]any{"alterId": 0}},
+		{Name: "新加坡-vless", Type: "vless", Server: "example.com", Port: 443, UUID: "11111111-2222-4333-8444-555555555555", Options: map[string]any{"encryption": "none"}},
 	}
 	ctx := &SubscriptionContext{Status: StatusNormal}
 	all := svc.addInfoNodes(nodes, ctx)
@@ -108,8 +108,8 @@ func TestPerFormatIsolationDropsOnlyBadNode(t *testing.T) {
 
 	good := []*ProxyNode{
 		mkSS("好节点-ss"),
-		{Name: "好节点-trojan", Type: "trojan", Server: "某站点", Port: 443, Password: "pw", TLS: true, Options: map[string]any{}},
-		{Name: "好节点-vmess", Type: "vmess", Server: "某站点", Port: 443, UUID: "11111111-2222-4333-8444-555555555555", Cipher: "auto", Network: "tcp", Options: map[string]any{"alterId": 0}},
+		{Name: "好节点-trojan", Type: "trojan", Server: "example.com", Port: 443, Password: "pw", TLS: true, Options: map[string]any{}},
+		{Name: "好节点-vmess", Type: "vmess", Server: "example.com", Port: 443, UUID: "11111111-2222-4333-8444-555555555555", Cipher: "auto", Network: "tcp", Options: map[string]any{"alterId": 0}},
 	}
 	naiveNode := &ProxyNode{Name: "坏-naive", Type: "naive", Server: "9.9.9.9", Port: 443, Password: "pw", Options: map[string]any{}}
 	nodes := append(append([]*ProxyNode{}, good...), naiveNode)
