@@ -1968,31 +1968,9 @@ func UpgradeDevices(c *gin.Context) {
 		var err error
 		paymentURL, err = generatePaymentURL(db, &order, &paymentConfig, req.PaymentMethod, finalAmount)
 		if err != nil {
+			// MarkPendingOrderStatus("failed") 内部已通过 refundFrozenBalanceTx 退回冻结余额，
+			// 这里不能再手工退一次（否则双重退款，用户凭空多钱）。
 			_, _ = orderServicePkg.NewOrderService().MarkPendingOrderStatus(order.OrderNo, user.ID, "failed")
-			// 退回已扣余额：支付链接生成失败时订单作废，用户不应承担扣款
-			if balanceUsed > 0 {
-				refundErr := db.Transaction(func(tx *gorm.DB) error {
-					result := tx.Model(&models.User{}).Where("id = ?", user.ID).
-						Update("balance", gorm.Expr("balance + ?", balanceUsed))
-					if result.Error != nil {
-						return result.Error
-					}
-					orderID := uint(order.ID)
-					userID := user.ID
-					return utils.CreateBalanceLogWithDB(
-						tx, user.ID, "refund", balanceUsed,
-						user.Balance-balanceUsed, user.Balance,
-						&orderID, nil,
-						fmt.Sprintf("设备升级订单支付链接生成失败退回余额，订单号: %s", orderNo),
-						"user", &userID, utils.GetRealClientIP(c),
-					)
-				})
-				if refundErr != nil {
-					utils.LogError("UpgradeDevices: 退款失败", refundErr, map[string]interface{}{
-						"order_no": orderNo, "user_id": user.ID, "amount": balanceUsed,
-					})
-				}
-			}
 			utils.ErrorResponse(c, http.StatusInternalServerError, "创建支付链接失败，已退回余额", err)
 			return
 		}

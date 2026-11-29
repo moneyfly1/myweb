@@ -242,7 +242,10 @@ func (e *PayPalWebhookPayload) ExtractOrderNo() string {
 
 // IsPaid 判断事件是否为支付成功
 func (e *PayPalWebhookPayload) IsPaid() bool {
-	return e.EventType == "PAYMENT.CAPTURE.COMPLETED" || e.EventType == "CHECKOUT.ORDER.APPROVED"
+	// 安全修复：CHECKOUT.ORDER.APPROVED 只代表用户"批准"了订单，钱还没扣
+	// （create 用 intent=CAPTURE，但项目内没有 capture 调用）。若把 APPROVED 当成功，
+	// 用户点一下 approve 就能白嫖订阅。只认真正扣款完成的 CAPTURE.COMPLETED。
+	return e.EventType == "PAYMENT.CAPTURE.COMPLETED"
 }
 
 // VerifyWebhook 验证 PayPal Webhook 签名。
