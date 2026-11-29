@@ -354,7 +354,6 @@ import { useRouter } from 'vue-router'
 import { useApi } from '@/utils/api'
 import { adminAPI } from '@/utils/api'
 import { formatMoneyPlain, unwrapList, apiErrorMessage } from '@/utils/format'
-import { confirmAction } from '@/utils/confirmAction'
 import { getOrderStatusType, getOrderStatusText } from '@/utils/statusMaps'
 import {
   ArrowRight,

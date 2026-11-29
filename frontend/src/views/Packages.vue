@@ -562,7 +562,6 @@
   </div>
 </template>
 <script>
-import PayMethodIcon from '@/components/PayMethodIcon.vue'
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from '@/utils/elementPlusServices'

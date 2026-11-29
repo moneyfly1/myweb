@@ -919,8 +919,6 @@ import {
 import { qqFromEmail, openQQChat, copyQQ } from '@/utils/qq'
 import { adminAPI, userLevelAPI } from '@/utils/api'
 import { formatDateTimeSafe, formatLocation } from '@/utils/date'
-import { getDeviceTypeColor as getDeviceTypeTag, getDeviceTypeName as getDeviceTypeText } from '@/utils/device'
-import { copyToClipboard } from '@/utils/textSelection'
 import {
   getUserStatusType as getStatusType,
   getUserStatusText as getStatusText,

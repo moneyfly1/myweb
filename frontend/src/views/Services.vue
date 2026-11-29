@@ -300,7 +300,6 @@ import { Refresh, Search, Wallet, Check, Tickets, Iphone } from '@element-plus/i
 import api from '@/utils/api'
 import { createPaymentQRCode, isWechatMethod } from '@/utils/payment'
 import { useMobile } from '@/composables/useMobile'
-import PayMethodIcon from '@/components/PayMethodIcon.vue'
 import PaymentDialog from '@/components/PaymentDialog.vue'
 
 const loading = ref(false)
