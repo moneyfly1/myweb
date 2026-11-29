@@ -209,7 +209,7 @@ onMounted(() => { load(); loadStats() })
 .filter-item { width: 180px; }
 .filter-item.search { flex: 1; min-width: 220px; max-width: 340px; }
 .filter-item.date-range { width: 260px; }
-.table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 10px; padding: 4px; }
+.table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 10px; padding: 4px; overflow-x: auto; }
 .mono { font-family: ui-monospace, Menlo, monospace; }
 .otp-code { font-family: ui-monospace, Menlo, monospace; color: #67c23a; font-weight: 700; letter-spacing: 1px; }
 .otp-waiting { color: #e6a23c; }
@@ -219,6 +219,7 @@ onMounted(() => { load(); loadStats() })
 .d-row { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; color: #606266; }
 .d-row b { color: #303133; text-align: right; word-break: break-all; }
 @media (max-width: 768px) {
+  .orders-table { min-width: 1100px; }
   .service-orders-page { padding: 12px; }
   .stats-row { grid-template-columns: repeat(2, 1fr); }
   .filter-item, .filter-item.search, .filter-item.date-range { width: 100%; max-width: none; }

@@ -299,13 +299,14 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search, Wallet, Check, Tickets, Iphone } from '@element-plus/icons-vue'
 import api from '@/utils/api'
 import { createPaymentQRCode, isWechatMethod } from '@/utils/payment'
+import { useMobile } from '@/composables/useMobile'
 import PayMethodIcon from '@/components/PayMethodIcon.vue'
 import PaymentDialog from '@/components/PaymentDialog.vue'
 
 const loading = ref(false)
 const notice = ref('')
 const introCollapsed = ref(typeof window !== 'undefined' && window.innerWidth <= 768)
-const isMobile = ref(typeof window !== 'undefined' && window.innerWidth <= 768)
+const isMobile = useMobile()
 const scrollToOrders = () => {
   const el = document.getElementById('my-orders')
   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -866,7 +867,7 @@ onUnmounted(() => {
   .service-name { font-size: 13px; max-width: 116px; }
   .service-meta { font-size: 11px; }
   .service-price { font-size: 11px; margin-left: 0; }
-  .country-panel { height: 62vh; }
+  .country-panel { height: auto; max-height: none; }
   .country-head { flex-wrap: wrap; }
   .country-title { font-size: 15px; }
   .country-search { width: 100%; margin-top: 6px; }
@@ -874,7 +875,9 @@ onUnmounted(() => {
   .country-row { grid-template-columns: 1fr 62px 66px 58px; padding: 10px 6px; font-size: 13px; }
   .country-row.head { font-size: 11px; }
   .c-count { font-size: 11px; }
-  .c-op :deep(.el-button) { padding: 5px 8px; font-size: 12px; }
+  .c-op :deep(.el-button) { min-height: 44px; padding: 10px 12px; font-size: 13px; }
+  .mob-order-actions .el-button { min-height: 44px; padding: 10px 12px; }
+  .mob-order-actions .el-button + .el-button { margin-left: 0; }
 
   .orders-section { margin-top: 16px; }
   .orders-table { font-size: 12px; }

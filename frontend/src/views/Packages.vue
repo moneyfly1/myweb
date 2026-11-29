@@ -2430,6 +2430,13 @@ export default {
   min-height: 600px;
   border: none;
 }
+
+@media (max-width: 768px) {
+  .payment-iframe {
+    min-height: 0;
+    height: 62vh;
+  }
+}
 .payment-btn {
   width: 100%;
 }
