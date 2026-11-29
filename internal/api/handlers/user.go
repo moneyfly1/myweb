@@ -231,7 +231,22 @@ func UpdateCurrentUser(c *gin.Context) {
 		user.Timezone = req.Timezone
 	}
 
-	if err := db.Save(user).Error; err != nil {
+	// 白名单更新：用户资料接口不能整行 Save（缓存中的旧 Balance 会被写回）
+	profileUpdates := map[string]interface{}{}
+	if user.Theme != "" {
+		profileUpdates["theme"] = user.Theme
+	}
+	if user.Language != "" {
+		profileUpdates["language"] = user.Language
+	}
+	if user.Timezone != "" {
+		profileUpdates["timezone"] = user.Timezone
+	}
+	if len(profileUpdates) == 0 {
+		utils.SuccessResponse(c, http.StatusOK, "更新成功", gin.H{"id": user.ID, "username": user.Username, "email": user.Email})
+		return
+	}
+	if err := db.Model(&models.User{}).Where("id = ?", user.ID).Updates(profileUpdates).Error; err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "更新失败", err)
 		return
 	}
@@ -2434,10 +2449,26 @@ func UpdateUserStatus(c *gin.Context) {
 		user.IsAdmin = *req.IsAdmin
 	}
 
-	if err := db.Save(&user).Error; err != nil {
+	// 白名单更新：不要整行 Save（会把缓存中的旧 Balance/密码写回，造成余额回滚）
+	statusUpdates := map[string]interface{}{}
+	if req.IsActive != nil {
+		statusUpdates["is_active"] = *req.IsActive
+	}
+	if req.IsVerified != nil {
+		statusUpdates["is_verified"] = *req.IsVerified
+	}
+	if req.IsAdmin != nil {
+		statusUpdates["is_admin"] = *req.IsAdmin
+	}
+	if len(statusUpdates) == 0 {
+		utils.ErrorResponse(c, http.StatusBadRequest, "没有需要更新的字段", nil)
+		return
+	}
+	if err := db.Model(&models.User{}).Where("id = ?", user.ID).Updates(statusUpdates).Error; err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "更新用户状态失败", err)
 		return
 	}
+	middleware.InvalidateAuthUserCache(user.ID)
 
 	// 记录启用/禁用操作到系统日志
 	if req.IsActive != nil {
@@ -2556,10 +2587,12 @@ func UnlockUserLogin(c *gin.Context) {
 
 	user.IsActive = true
 
-	if err := db.Save(&user).Error; err != nil {
+	// 白名单更新：只改 is_active，避免整行 Save 覆盖余额/密码
+	if err := db.Model(&models.User{}).Where("id = ?", user.ID).Update("is_active", true).Error; err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "解锁用户失败", err)
 		return
 	}
+	middleware.InvalidateAuthUserCache(user.ID)
 
 	message := fmt.Sprintf("用户已解锁，清除了 %d 条登录失败记录", result.RowsAffected)
 	if ipCount > 0 {
@@ -3004,17 +3037,25 @@ func UpdatePreferences(c *gin.Context) {
 	if req.Timezone != "" {
 		user.Timezone = req.Timezone
 	}
+	// 白名单更新：只写通知/时区字段，不整行 Save（防止覆盖余额）
+	notifyUpdates := map[string]interface{}{}
+	if req.Timezone != "" {
+		notifyUpdates["timezone"] = req.Timezone
+	}
 	if req.EmailNotifications != nil {
-		user.EmailNotifications = *req.EmailNotifications
+		notifyUpdates["email_notifications"] = *req.EmailNotifications
 	}
 	if req.SMSNotifications != nil {
-		user.SMSNotifications = *req.SMSNotifications
+		notifyUpdates["sms_notifications"] = *req.SMSNotifications
 	}
 	if req.PushNotifications != nil {
-		user.PushNotifications = *req.PushNotifications
+		notifyUpdates["push_notifications"] = *req.PushNotifications
 	}
-
-	if err := db.Save(&user).Error; err != nil {
+	if len(notifyUpdates) == 0 {
+		utils.SuccessResponse(c, http.StatusOK, "更新成功", user)
+		return
+	}
+	if err := db.Model(&models.User{}).Where("id = ?", user.ID).Updates(notifyUpdates).Error; err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "更新失败", err)
 		return
 	}

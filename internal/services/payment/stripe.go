@@ -1,11 +1,11 @@
 package payment
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -134,8 +134,27 @@ func (s *StripeService) CreatePayment(order *models.Order, amount float64, email
 		reqBody.CustomerEmail = email
 	}
 
-	body, _ := json.Marshal(reqBody)
-	resp, err := s.postJSON("/v1/checkout/sessions", body)
+	// Stripe Checkout Session 只接受 application/x-www-form-urlencoded（原实现用 JSON 必然失败）
+	form := url.Values{}
+	form.Set("mode", reqBody.Mode)
+	form.Set("success_url", reqBody.SuccessURL)
+	form.Set("cancel_url", reqBody.CancelURL)
+	form.Set("client_reference_id", reqBody.ClientReferenceID)
+	form.Set("payment_method_types[0]", "card")
+	if reqBody.CustomerEmail != "" {
+		form.Set("customer_email", reqBody.CustomerEmail)
+	}
+	for k, v := range reqBody.Metadata {
+		form.Set("metadata["+k+"]", v)
+	}
+	for i, li := range reqBody.LineItems {
+		prefix := fmt.Sprintf("line_items[%d]", i)
+		form.Set(prefix+"[price_data][currency]", li.PriceData.Currency)
+		form.Set(prefix+"[price_data][unit_amount]", fmt.Sprintf("%d", li.PriceData.UnitAmount))
+		form.Set(prefix+"[price_data][product_data][name]", li.PriceData.ProductData.Name)
+		form.Set(prefix+"[quantity]", fmt.Sprintf("%d", li.Quantity))
+	}
+	resp, err := s.postForm("/v1/checkout/sessions", form)
 	if err != nil {
 		return "", err
 	}
@@ -209,8 +228,8 @@ func (e *StripeEvent) IsPaid() bool {
 		(e.Data.Object.PaymentStatus == "paid" || e.Data.Object.Status == "complete")
 }
 
-func (s *StripeService) postJSON(path string, body []byte) (*http.Response, error) {
-	req, err := http.NewRequest("POST", stripeAPIBase+path, bytes.NewReader(body))
+func (s *StripeService) postForm(path string, form url.Values) (*http.Response, error) {
+	req, err := http.NewRequest("POST", stripeAPIBase+path, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, err
 	}

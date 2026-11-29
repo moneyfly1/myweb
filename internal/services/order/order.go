@@ -5,12 +5,12 @@ import (
 	"cboard-go/internal/core/database"
 	"cboard-go/internal/models"
 	discountService "cboard-go/internal/services/discount"
-	"cboard-go/internal/services/userlevel"
 	"cboard-go/internal/services/email"
 	"cboard-go/internal/services/invite"
 	"cboard-go/internal/services/notification"
 	"cboard-go/internal/services/payment"
 	promotionService "cboard-go/internal/services/promotion"
+	"cboard-go/internal/services/userlevel"
 	"cboard-go/internal/utils"
 	"database/sql"
 	"encoding/json"
@@ -213,6 +213,12 @@ func (s *OrderService) DeleteOrders(orderIDs []uint) (int64, error) {
 			if order.Status == "paid" || order.Status == "refunded" {
 				// 已支付/已退款的财务订单不允许物理删除，避免对账记录缺失
 				continue
+			}
+			// 删除 pending 订单前必须退还冻结余额（否则用户余额永久丢失）
+			if order.Status == "pending" {
+				if err := s.refundFrozenBalanceTx(tx, &order); err != nil {
+					return err
+				}
 			}
 			if err := s.releaseDiscountReservationsTx(tx, order.ID); err != nil {
 				return err
@@ -1290,101 +1296,6 @@ func (s *OrderService) processInviteRewardsTx(tx *gorm.DB, order *models.Order, 
 			"invite_relation_id": inviteRelation.ID,
 		})
 	}
-}
-
-func (s *OrderService) ProcessRefundOrder(order *models.Order) error {
-	if order.Status != "paid" {
-		return fmt.Errorf("只能退款已支付的订单")
-	}
-
-	// 整体包在事务内：余额回退、订阅回退、邀请奖励回退、订单状态更新必须原子完成，
-	// 任一环节失败则整体回滚，避免出现"余额已退但订阅未退"等不一致状态
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		var user models.User
-		if err := tx.First(&user, order.UserID).Error; err != nil {
-			return fmt.Errorf("用户不存在: %v", err)
-		}
-
-		// 回退余额（如果使用了余额支付）
-		var balanceUsed float64 = 0
-		if order.ExtraData.Valid && order.ExtraData.String != "" {
-			var extraData map[string]interface{}
-			if err := json.Unmarshal([]byte(order.ExtraData.String), &extraData); err == nil {
-				if balanceUsedVal, ok := extraData["balance_used"].(float64); ok {
-					balanceUsed = balanceUsedVal
-				}
-			}
-		}
-		paidAmount := s.calculateOrderPaidAmount(order, balanceUsed)
-
-		// 回退用户累计消费
-		if user.TotalConsumption >= paidAmount {
-			user.TotalConsumption = utils.RoundFloat(user.TotalConsumption-paidAmount, 2)
-		} else {
-			user.TotalConsumption = 0
-		}
-
-		// 回退订阅或设备升级
-		isCustomPackage := false
-		if order.ExtraData.Valid && order.ExtraData.String != "" {
-			var extraData map[string]interface{}
-			if err := json.Unmarshal([]byte(order.ExtraData.String), &extraData); err == nil {
-				if orderType, ok := extraData["type"].(string); ok && orderType == "custom_package" {
-					isCustomPackage = true
-				}
-			}
-		}
-
-		if order.PackageID > 0 || isCustomPackage {
-			// 套餐订单：回退订阅时长和设备限制
-			if err := s.rollbackPackageOrderTx(tx, order, &user); err != nil {
-				return fmt.Errorf("回退套餐订单失败: %w", err)
-			}
-		} else {
-			// 设备升级订单：回退设备数量和时长
-			if err := s.rollbackDeviceUpgradeOrderTx(tx, order, &user); err != nil {
-				return fmt.Errorf("回退设备升级订单失败: %w", err)
-			}
-		}
-
-		// 回退余额
-		if balanceUsed > 0 {
-			user.Balance += balanceUsed
-			utils.LogInfo("ProcessRefundOrder: 回退余额 - user_id=%d, balance_used=%.2f, new_balance=%.2f", user.ID, balanceUsed, user.Balance)
-		}
-
-		// 回退邀请奖励（如果已发放）
-		s.rollbackInviteRewardsTx(tx, order, paidAmount)
-
-		if err := s.releaseCompletedDiscountApplicationsTx(tx, order.ID); err != nil {
-			return err
-		}
-
-		// 更新用户信息
-		if err := tx.Save(&user).Error; err != nil {
-			return fmt.Errorf("更新用户信息失败: %w", err)
-		}
-
-		// 更新订单状态
-		order.Status = "refunded"
-		if err := tx.Save(order).Error; err != nil {
-			return fmt.Errorf("更新订单状态失败: %w", err)
-		}
-
-		utils.LogInfo("ProcessRefundOrder: 订单退款成功 - order_id=%d, order_no=%s, user_id=%d, amount=%.2f", order.ID, order.OrderNo, user.ID, paidAmount)
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	// 事务提交成功后清理缓存
-	if sub, err := s.getUserSubscriptionTx(s.db, order.UserID); err == nil {
-		s.clearSubscriptionCaches(sub.UserID, sub.SubscriptionURL)
-	} else {
-		s.clearUserCaches(order.UserID)
-	}
-	return nil
 }
 
 func (s *OrderService) rollbackPackageOrderTx(tx *gorm.DB, order *models.Order, user *models.User) error {

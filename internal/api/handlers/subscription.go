@@ -468,7 +468,25 @@ func CreateSubscription(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// 安全修复：该接口原先允许任意用户自助创建（无唯一/频率限制），可无限刷
+	// "默认 X 设备 / Y 个月" 的免费订阅。订阅应由下单/管理员发放，这里限制为管理员专用。
+	if !user.IsAdmin {
+		utils.ErrorResponse(c, http.StatusForbidden, "订阅由购买套餐或管理员发放，不能自助创建", nil)
+		return
+	}
 	db := database.GetDB()
+	// 已有有效订阅时拒绝重复创建
+	var existing int64
+	if err := db.Model(&models.Subscription{}).
+		Where("user_id = ? AND status = ? AND expire_time > ?", user.ID, utils.SubscriptionStatusActive, utils.GetBeijingTime()).
+		Count(&existing).Error; err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "检查订阅失败", err)
+		return
+	}
+	if existing > 0 {
+		utils.ErrorResponse(c, http.StatusBadRequest, "该用户已有有效订阅，请勿重复创建", nil)
+		return
+	}
 	deviceLimit, durationMonths := getDefaultSubscriptionSettings(db)
 
 	now := utils.GetBeijingTime()

@@ -969,7 +969,18 @@ func UpdateUserTheme(c *gin.Context) {
 	if req.Language != "" {
 		user.Language = req.Language
 	}
-	if err := database.GetDB().Save(&user).Error; err != nil {
+	themeUpdates := map[string]interface{}{}
+	if req.Theme != "" {
+		themeUpdates["theme"] = req.Theme
+	}
+	if req.Language != "" {
+		themeUpdates["language"] = req.Language
+	}
+	if len(themeUpdates) == 0 {
+		utils.SuccessResponse(c, http.StatusOK, "主题更新成功", gin.H{"theme": user.Theme, "language": user.Language})
+		return
+	}
+	if err := database.GetDB().Model(&models.User{}).Where("id = ?", user.ID).Updates(themeUpdates).Error; err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "更新主题失败", err)
 		return
 	}

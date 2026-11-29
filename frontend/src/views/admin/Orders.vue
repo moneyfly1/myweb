@@ -185,15 +185,6 @@
                     </el-button>
                     <el-button 
                       size="small" 
-                      type="warning" 
-                      @click="refundOrder(scope.row)"
-                      v-if="scope.row.status === 'paid' && canRefundOrder(scope.row)"
-                      class="action-btn"
-                    >
-                      <el-icon><Money /></el-icon> 退款
-                    </el-button>
-                    <el-button 
-                      size="small" 
                       type="danger" 
                       @click="deleteOrder(scope.row)"
                       class="action-btn"
@@ -252,15 +243,6 @@
           <el-button size="small" @click="viewOrder(item)">
             <el-icon><View /></el-icon>
             {{ isRechargeRecord(item) ? '查看充值' : '查看' }}
-          </el-button>
-          <el-button 
-            v-if="item.status === 'paid' && canRefundOrder(item)"
-            size="small" 
-            type="warning" 
-            @click="refundOrder(item)"
-          >
-            <el-icon><Money /></el-icon>
-            退款
           </el-button>
           <el-button 
             v-if="!isRechargeRecord(item) && item.status === 'pending'"
@@ -1304,17 +1286,7 @@ export default {
       return hasValue(used) ? `-${moneyField(used)}` : '-'
     }
 
-    const canRefundOrder = (order) => {
-      if (!order || isRechargeRecord(order) || order.status !== 'paid') return false
-      const method = String(order.payment_method || '').toLowerCase()
-      return method.includes('yipay') || method.includes('易支付')
-    }
 
-    const refundOrder = (order) => {
-      confirmAction('确定要退款此订单吗？退款后会回退订阅/设备数量和相关优惠占用。', async () => {
-        await api.post(`/admin/orders/${order.id}/refund`)
-      }, { title: '确认退款订单', confirmButtonText: '确认退款' })
-    }
 
     // Bulk Actions
     const handleSelectionChange = (selection) => {
@@ -1454,7 +1426,7 @@ export default {
       searchOrders, debouncedSearchOrders, resetSearch, handleTabChange,
       handleSizeChange, handleCurrentChange, handleSelectionChange,
       isOrderSelectable, isRechargeRecord,
-      viewOrder, previewImage, markAsPaid, cancelOrder, deleteOrder, refundOrder, canRefundOrder,
+      viewOrder, previewImage, markAsPaid, cancelOrder, deleteOrder,
       exportOrders, bulkMarkAsPaid, bulkCancel, bulkDelete,
       
       // Utils
