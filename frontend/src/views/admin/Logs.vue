@@ -38,13 +38,6 @@
   </div>
 </template>
 <script setup>
-
-
-defineOptions({ name: 'AdminLogs' })
-
-/// 是否正在看全局搜索结果（GlobalLogSearch 通过 v-model:searching 同步）
-const searching = ref(false)
-
 import { ref } from 'vue'
 import GlobalLogSearch from './logs/GlobalLogSearch.vue'
 import RegistrationLogs from './logs/RegistrationLogs.vue'
@@ -54,6 +47,11 @@ import CommissionLogs from './logs/CommissionLogs.vue'
 import SubscriptionResetLogs from './logs/SubscriptionResetLogs.vue'
 import EmailLogs from './logs/EmailLogs.vue'
 import AuditLogs from './logs/AuditLogs.vue'
+
+defineOptions({ name: 'AdminLogs' })
+
+/// 是否正在看全局搜索结果（GlobalLogSearch 通过 v-model:searching 同步）
+const searching = ref(false)
 const activeTab = ref('registration')
 </script>
 

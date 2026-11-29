@@ -322,7 +322,7 @@ import PayMethodIcon from '@/components/PayMethodIcon.vue'
 import { safeNavigate } from '@/utils/safeOpen'
 import { usePaymentStatusPolling } from '@/composables/usePaymentStatusPolling'
 import { useMobile } from '@/composables/useMobile'
-import { buildAlipayAppUrl, createPaymentQRCode, isPaymentPageUrl as isPaymentPageUrlUtil, qrDisplaySrc } from '@/utils/payment'
+import { buildAlipayAppUrl, createPaymentQRCode, isPaymentPageUrl as isPaymentPageUrlUtil, qrDisplaySrc, isCodepayMethod, isWechatMethod } from '@/utils/payment'
 import AppDrawer from '@/components/AppDrawer.vue'
 import AppDialog from '@/components/AppDialog.vue'
 import { apiErrorMessage } from '@/utils/format'
@@ -365,10 +365,7 @@ const scanPayName = computed(() => {
   const v = String(paymentMethod.value || upgradeOrder.value?.payment_method || '').toLowerCase()
   return v
 })
-const isWechatScan = computed(() => {
-  const n = scanPayName.value
-  return n.includes('wx') || n.includes('wechat') || n.includes('weixin') || n.includes('微信')
-})
+const isWechatScan = computed(() => isWechatMethod(scanPayName.value))
 const isAlipayScan = computed(() => !isWechatScan.value)
 const payScanTitle = computed(() => (isWechatScan.value ? '请使用微信扫码' : '请使用支付宝扫码'))
 const openWechatTip = () => ElMessage.info('请打开微信「扫一扫」，扫描上方二维码完成支付')
@@ -397,10 +394,7 @@ const notEligibleReason = computed(() => {
 const targetDeviceLimit = computed(() => currentDeviceLimit.value + (upgradeForm.value.additionalDevices || 0))
 const remainingDays = computed(() => getRemainingDays(props.subscription))
 const additionalMonths = computed(() => Math.round((upgradeForm.value.additionalDays || 0) / 30))
-const isCodepay = computed(() => {
-  const n = String(upgradeOrder.value?.payment_method || paymentMethod.value || '').toLowerCase()
-  return n.includes('codepay') || n.includes('码支付')
-})
+const isCodepay = computed(() => isCodepayMethod(upgradeOrder.value?.payment_method || paymentMethod.value))
 const isPaymentPageUrl = computed(() => {
   // 码支付（支付宝/微信）一律显示二维码，不做页面支付 iframe
   if (isCodepay.value) return false

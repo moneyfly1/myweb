@@ -650,7 +650,7 @@ import { useApi, couponAPI, userAPI, userLevelAPI, orderAPI, parsePaymentMethods
 import { safeNavigate } from '@/utils/safeOpen'
 import { usePaymentStatusPolling } from '@/composables/usePaymentStatusPolling'
 import { useMobile } from '@/composables/useMobile'
-import { buildAlipayAppUrl, createPaymentQRCode, isPaymentPageUrl as isPaymentPageUrlUtil, qrDisplaySrc } from '@/utils/payment'
+import { buildAlipayAppUrl, createPaymentQRCode, isPaymentPageUrl as isPaymentPageUrlUtil, qrDisplaySrc, isCodepayMethod } from '@/utils/payment'
 import EmptyState from '@/components/EmptyState.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -691,10 +691,7 @@ export default {
     const currentOrder = ref(null)
     const paymentQRCode = ref('')
     const paymentUrl = ref('')
-    const isCodepay = computed(() => {
-      const n = String(currentOrder.value?.payment_method || paymentMethod.value || '').toLowerCase()
-      return n.includes('codepay') || n.includes('码支付')
-    })
+    const isCodepay = computed(() => isCodepayMethod(currentOrder.value?.payment_method || paymentMethod.value))
     const isPaymentPageUrl = computed(() => {
       // 码支付（支付宝/微信）一律显示二维码，不做页面支付 iframe
       if (isCodepay.value) return false

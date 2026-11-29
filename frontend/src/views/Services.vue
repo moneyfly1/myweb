@@ -283,7 +283,7 @@
       <div class="pay-box">
         <div v-if="qrCodeData" class="qr-wrap">
           <img :src="qrCodeData" alt="支付二维码" class="qr-img" />
-          <div class="qr-tip">请使用支付宝/微信扫码支付</div>
+          <div class="qr-tip"><PayMethodIcon :method="payMethodName" />{{ isWechatMethod(payMethodName) ? '请使用微信扫码支付' : '请使用支付宝扫码支付' }}</div>
         </div>
         <div v-else-if="payUrl" class="pay-link-box">
           <el-button type="primary" @click="openPayLink">前往支付页面</el-button>
@@ -301,7 +301,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search, Wallet, Check, Tickets, Iphone } from '@element-plus/icons-vue'
 import api from '@/utils/api'
-import { createPaymentQRCode } from '@/utils/payment'
+import { createPaymentQRCode, isWechatMethod } from '@/utils/payment'
+import PayMethodIcon from '@/components/PayMethodIcon.vue'
 
 const loading = ref(false)
 const notice = ref('')
@@ -354,6 +355,7 @@ const qrCodeData = ref('')
 const payAmount = ref(0)
 const payOrderNo = ref('')
 const payStatusText = ref('等待支付中…')
+const payMethodName = ref('')
 
 // 号码续期
 const prolongVisible = ref(false)
@@ -607,6 +609,7 @@ const confirmBuy = async () => {
     const data = res.data?.data || res.data || {}
     buyVisible.value = false
     payOrderNo.value = data.order_no
+    payMethodName.value = data.payment_method || selectedPayment.value
     payAmount.value = data.price_cny
     payUrl.value = data.payment_url || ''
     qrCodeData.value = ''

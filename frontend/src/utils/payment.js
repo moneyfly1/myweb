@@ -60,3 +60,21 @@ export function qrDisplaySrc(code) {
   return code.startsWith('data:') ? code : `${code}?t=${Date.now()}`
 }
 
+
+/** 是否码支付（codepay）——码支付一律显示二维码 */
+export function isCodepayMethod(method) {
+  const m = String(method || '').toLowerCase()
+  return m.includes('codepay') || m.includes('码支付')
+}
+
+/** 是否微信支付（wx/wxpay/wechat/weixin/微信） */
+export function isWechatMethod(method) {
+  const m = String(method || '').toLowerCase()
+  return m.includes('wx') || m.includes('wechat') || m.includes('weixin') || m.includes('微信')
+}
+
+/** 是否支付宝支付 */
+export function isAlipayMethod(method) {
+  if (!method) return true
+  return !isWechatMethod(method)
+}
