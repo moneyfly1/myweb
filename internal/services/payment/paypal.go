@@ -33,6 +33,8 @@ type PayPalService struct {
 	returnURL    string
 	accessToken  string
 	tokenExpires time.Time
+	currency     string
+	cnyRate      float64
 }
 
 func NewPayPalService(paymentConfig *models.PaymentConfig) (*PayPalService, error) {
@@ -54,6 +56,8 @@ func NewPayPalService(paymentConfig *models.PaymentConfig) (*PayPalService, erro
 		clientID: clientID,
 		secret:   secret,
 		apiBase:  paypalAPIBase,
+		currency: "USD",
+		cnyRate:  7.2,
 	}
 	if paymentConfig.ReturnURL.Valid {
 		svc.returnURL = strings.TrimSpace(paymentConfig.ReturnURL.String)
@@ -63,6 +67,12 @@ func NewPayPalService(paymentConfig *models.PaymentConfig) (*PayPalService, erro
 		if json.Unmarshal([]byte(paymentConfig.ConfigJSON.String), &cfg) == nil {
 			if sandbox, ok := cfg["sandbox"].(bool); ok && sandbox {
 				svc.apiBase = paypalSandboxBase
+			}
+			if cur, ok := cfg["currency"].(string); ok && cur != "" {
+				svc.currency = strings.ToUpper(strings.TrimSpace(cur))
+			}
+			if rate, ok := cfg["cny_usd_rate"].(float64); ok && rate > 0 {
+				svc.cnyRate = rate
 			}
 			if wid, ok := cfg["webhook_id"].(string); ok && wid != "" {
 				svc.webhookID = wid
@@ -151,6 +161,14 @@ func (s *PayPalService) CreatePayment(order *models.Order, amount float64, email
 		return "", fmt.Errorf("订单金额无效")
 	}
 
+	// 订单金额是人民币；PayPal 结算币种默认 USD，必须按汇率换算（否则 ¥100 按 $100 收）
+	settleAmount := amount
+	if s.currency != "" && s.currency != "CNY" {
+		if s.cnyRate <= 0 {
+			s.cnyRate = 7.2
+		}
+		settleAmount = amount / s.cnyRate
+	}
 	reqBody := paypalCreateOrderRequest{
 		Intent: "CAPTURE",
 		PurchaseUnits: []paypalPurchaseUnit{
@@ -158,8 +176,8 @@ func (s *PayPalService) CreatePayment(order *models.Order, amount float64, email
 				ReferenceID: order.OrderNo,
 				Description: "CBoard 订单 " + order.OrderNo,
 				Amount: paypalAmount{
-					CurrencyCode: "USD",
-					Value:        fmt.Sprintf("%.2f", amount),
+					CurrencyCode: s.currency,
+					Value:        fmt.Sprintf("%.2f", settleAmount),
 				},
 			},
 		},

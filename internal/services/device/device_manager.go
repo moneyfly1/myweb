@@ -298,9 +298,6 @@ func (dm *DeviceManager) findClashMetaAndroidAliasDevice(subscriptionID uint, us
 	return nil, gorm.ErrRecordNotFound
 }
 
-func (dm *DeviceManager) FindExistingDevice(subscriptionID uint, userAgent, ipAddress string) (*models.Device, bool, error) {
-	return dm.FindExistingDeviceWithHeaders(subscriptionID, userAgent, ipAddress, nil)
-}
 
 // FindExistingDeviceWithHeaders 同 FindExistingDevice，但带上 X-MF-* 头：
 // 设备身份优先用客户端上报的稳定设备 ID（X-MF-Device-Id），并支持把按旧算法
@@ -2012,42 +2009,6 @@ func (dm *DeviceManager) GenerateDeviceHashWithNetwork(userAgent, ipAddress stri
 // 部署「含网络段」的新算法后，老行的 device_hash 仍是旧值；先用它精确认回那一行，
 // 再改写成新哈希，避免每个存量设备都多出一行幽灵设备。
 // 新代码不要用它写库。
-func (dm *DeviceManager) GenerateDeviceHashWithoutNetwork(userAgent string, headers map[string]string) string {
-	if headers != nil {
-		if id := strings.TrimSpace(headers["X-MF-Device-Id"]); id != "" {
-			hash := sha256.Sum256([]byte("device_id:" + id))
-			return hex.EncodeToString(hash[:])
-		}
-	}
-	info := dm.ParseUserAgentWithHeaders(userAgent, headers)
-	features := []string{}
-	if info.SoftwareName != "Unknown" {
-		features = append(features, "software:"+info.SoftwareName)
-	}
-	if info.OSName != "Unknown" {
-		features = append(features, "os:"+info.OSName)
-	}
-	if info.DeviceModel != "" {
-		features = append(features, "model:"+info.DeviceModel)
-	}
-	if info.DeviceBrand != "" {
-		features = append(features, "brand:"+info.DeviceBrand)
-	}
-	if headers != nil {
-		if v := headers["X-MF-Device-Model"]; v != "" && info.DeviceModel == "" {
-			features = append(features, "mf_model:"+v)
-		}
-		if v := headers["X-MF-OS"]; v != "" && info.OSName == "Unknown" {
-			features = append(features, "mf_os:"+v)
-		}
-	}
-	deviceString := strings.Join(features, "|")
-	if deviceString == "" {
-		deviceString = userAgent
-	}
-	hash := sha256.Sum256([]byte(deviceString))
-	return hex.EncodeToString(hash[:])
-}
 
 // GenerateLegacyDeviceHash 旧算法哈希（含 App 版本号 / 系统版本号）。
 //

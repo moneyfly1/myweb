@@ -2740,6 +2740,10 @@ func BatchDeleteUsers(c *gin.Context) {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "删除操作失败", err)
 		return
 	}
+	// 清 auth 缓存：被删除用户立即失效
+	for _, uid := range req.UserIDs {
+		middleware.InvalidateAuthUserCache(uid)
+	}
 	utils.CreateAuditLog(c, "batch_delete_users", "user", 0,
 		fmt.Sprintf("管理员批量删除 %d 个用户", len(req.UserIDs)),
 		map[string]interface{}{"user_ids": req.UserIDs, "count": len(req.UserIDs)}, nil)
@@ -2804,6 +2808,11 @@ func batchUpdateUsersActive(c *gin.Context, active bool) {
 	if result.Error != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, fmt.Sprintf("%s用户失败", actionName), result.Error)
 		return
+	}
+
+	// 清 auth 缓存：被禁用/启用的用户立即生效（不等 2 分钟 TTL）
+	for _, uid := range req.UserIDs {
+		middleware.InvalidateAuthUserCache(uid)
 	}
 
 	// 清除被操作用户的订阅配置缓存

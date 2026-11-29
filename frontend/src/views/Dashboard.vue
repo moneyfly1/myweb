@@ -521,24 +521,6 @@
           </el-radio-group>
         </el-form-item>
       </el-form>
-      <div v-if="rechargeQRCode" class="recharge-qr-section">
-        <h4>请使用{{ getRechargePaymentMethodName() }}扫描二维码完成支付</h4>
-        <div class="qr-code-wrapper">
-          <img :src="rechargeQRCode" alt="支付二维码" class="qr-code-img" />
-        </div>
-        <p class="qr-tip">支付完成后，余额将自动到账</p>
-        <div v-if="isMobile && rechargePaymentUrl && (rechargePaymentUrl.includes('alipay') || rechargePaymentUrl.includes('alipays'))" class="recharge-payment-actions">
-          <el-button 
-            type="success"
-            size="large"
-            @click="openAlipayAppForRecharge"
-            class="recharge-alipay-btn"
-          >
-            <el-icon class="btn-leading-icon"><Wallet /></el-icon>
-            跳转到支付宝支付
-          </el-button>
-        </div>
-      </div>
       <template #footer>
         <FormActionBar :loading="rechargeLoading">
           <el-button :disabled="rechargeLoading" @click="closeRechargeDialog">关闭</el-button>
@@ -553,6 +535,17 @@
         </FormActionBar>
       </template>
     </AppDialog>
+
+    <PaymentDialog
+      v-model="rechargePayVisible"
+      :payment-url="rechargePaymentUrl"
+      :payment-method="rechargePaymentMethod"
+      :amount="rechargeForm.amount"
+      :status-text="rechargePayStatus"
+      :is-mobile="isMobile"
+      @check="checkRechargePayment"
+      @close="stopRechargePolling"
+    />
 
     <!-- 升级设备数量抽屉 -->
     <UpgradeDevicesDrawer
@@ -591,6 +584,7 @@ import {
 import { useRouter } from 'vue-router'
 import { useSettingsStore } from '@/store/settings'
 import AppDialog from '@/components/AppDialog.vue'
+import PaymentDialog from '@/components/PaymentDialog.vue'
 import FormActionBar from '@/components/FormActionBar.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import UpgradeDevicesDrawer from '@/components/UpgradeDevicesDrawer.vue'
@@ -1059,7 +1053,7 @@ const createRecharge = async () => {
         try {
           const qrCodeDataURL = await createPaymentQRCode(paymentUrl, { width: isMobile.value ? 200 : 256 })
           rechargeQRCode.value = qrCodeDataURL
-          ElMessage.success('充值订单创建成功，请扫描二维码完成支付')
+          rechargePayVisible.value = true
           startRechargeStatusCheck()
         } catch (qrError) {
           rechargeQRCode.value = paymentUrl
@@ -1084,6 +1078,10 @@ let rechargeStatusRequest = null
 let rechargeManualVisibilityHandler = null
 let rechargeManualFocusHandler = null
 const currentRechargeOrderNo = ref(null)
+const rechargePayVisible = ref(false)
+const rechargePayStatus = ref('等待支付中…')
+const checkRechargePayment = () => { startRechargeStatusCheck() }
+const stopRechargePolling = () => { cleanupRechargeStatusCheck() }
 const cleanupRechargeManualWatchers = () => {
   if (rechargeManualVisibilityHandler) {
     document.removeEventListener('visibilitychange', rechargeManualVisibilityHandler)
@@ -1095,9 +1093,10 @@ const cleanupRechargeManualWatchers = () => {
   }
 }
 const cleanupRechargeStatusCheck = () => {
+  clearRechargePolling() // 必须清 interval，否则支付成功后仍每 5 秒轮询/重复弹提示
   cleanupRechargeManualWatchers()
 }
-const { startPolling: startRechargeStatusCheck } = usePaymentStatusPolling({
+const { startPolling: startRechargeStatusCheck, clearPolling: clearRechargePolling } = usePaymentStatusPolling({
   intervalMs: 5000,
   timeoutMs: 30 * 60 * 1000,
   shouldPoll: () => !!currentRechargeOrderNo.value,
@@ -1106,6 +1105,7 @@ const { startPolling: startRechargeStatusCheck } = usePaymentStatusPolling({
 })
 const closeRechargeDialog = () => {
   cleanupRechargeStatusCheck()
+  rechargePayVisible.value = false
   rechargeDialogVisible.value = false
   rechargeQRCode.value = ''
   rechargePaymentUrl.value = ''

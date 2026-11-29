@@ -120,11 +120,6 @@ func CachedCount(key string, ttl time.Duration, fn func() (int64, error)) (int64
 }
 
 // InvalidateCountCache 清空计数缓存（写操作后可调用，让 total 立刻反映新增/删除）。
-func InvalidateCountCache() {
-	countCacheMu.Lock()
-	countCache = make(map[string]cachedCount)
-	countCacheMu.Unlock()
-}
 
 // ---------------- 公开设置快照缓存 ----------------
 //

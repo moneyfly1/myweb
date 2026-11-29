@@ -130,16 +130,6 @@ func (c *Client) call(action string, params map[string]string) (string, error) {
 }
 
 // GetBalance 账户余额（美元）。
-func (c *Client) GetBalance() (float64, error) {
-	text, err := c.call("getBalance", nil)
-	if err != nil {
-		return 0, err
-	}
-	if !strings.HasPrefix(text, "ACCESS_BALANCE:") {
-		return 0, fmt.Errorf("余额查询失败：%s", text)
-	}
-	return strconv.ParseFloat(strings.TrimPrefix(text, "ACCESS_BALANCE:"), 64)
-}
 
 // GetCountries 国家列表：countryID → 名称（返回原始 map）。
 func (c *Client) GetCountries() (map[string]map[string]interface{}, error) {

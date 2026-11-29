@@ -390,6 +390,8 @@ func (s *OrderService) CreateOrder(userID uint, params CreateOrderParams) (*mode
 		AmountDueOnline: database.NullFloat64(finalAmount),
 		ExtraData:       database.NullString(string(extraDataJSON)),
 		CreatedAt:       now,
+		// 未支付订单 30 分钟有效：到期由 GetOrderStatusByNo 触发过期退款，避免余额长期冻结
+		ExpireTime:      database.NullTime(now.Add(30 * time.Minute)),
 	}
 
 	if coupon != nil {
@@ -579,6 +581,44 @@ func (s *OrderService) generatePaymentURLWithUA(order *models.Order, payType str
 			return markTransactionFailed(err)
 		}
 		return url, nil
+	case "stripe":
+		svc, err := payment.NewStripeService(&paymentConfig)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		email := ""
+		if order.UserID > 0 {
+			var user models.User
+			if err := s.db.First(&user, order.UserID).Error; err == nil {
+				email = user.Email
+			}
+		}
+		url, err := svc.CreatePayment(order, amount, email)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		return url, nil
+	case "paypal":
+		svc, err := payment.NewPayPalService(&paymentConfig)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		url, err := svc.CreatePayment(order, amount, "")
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		return url, nil
+	case "usdt":
+		svc, err := payment.NewUSDTService(&paymentConfig)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		info, err := svc.CreatePayment(order, amount)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		infoJSON, _ := json.Marshal(info)
+		return "usdt:" + string(infoJSON), nil
 	case "yipay", "yipay_alipay", "yipay_wxpay", "yipay_qqpay":
 		svc, err := payment.NewYipayService(&paymentConfig)
 		if err != nil {

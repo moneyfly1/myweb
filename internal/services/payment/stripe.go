@@ -27,6 +27,8 @@ type StripeService struct {
 	webhookSecret string
 	returnURL     string
 	notifyURL     string
+	currency      string
+	cnyRate       float64
 }
 
 func NewStripeService(paymentConfig *models.PaymentConfig) (*StripeService, error) {
@@ -37,7 +39,7 @@ func NewStripeService(paymentConfig *models.PaymentConfig) (*StripeService, erro
 	if secretKey == "" {
 		return nil, fmt.Errorf("Stripe Secret Key 未配置")
 	}
-	svc := &StripeService{secretKey: secretKey}
+	svc := &StripeService{secretKey: secretKey, currency: "usd", cnyRate: 7.2}
 	if paymentConfig.ReturnURL.Valid {
 		svc.returnURL = strings.TrimSpace(paymentConfig.ReturnURL.String)
 	}
@@ -49,6 +51,12 @@ func NewStripeService(paymentConfig *models.PaymentConfig) (*StripeService, erro
 		if json.Unmarshal([]byte(paymentConfig.ConfigJSON.String), &cfg) == nil {
 			if ws, ok := cfg["webhook_secret"].(string); ok && ws != "" {
 				svc.webhookSecret = ws
+			}
+			if cur, ok := cfg["currency"].(string); ok && cur != "" {
+				svc.currency = strings.ToLower(strings.TrimSpace(cur))
+			}
+			if rate, ok := cfg["cny_usd_rate"].(float64); ok && rate > 0 {
+				svc.cnyRate = rate
 			}
 		}
 	}
@@ -95,11 +103,19 @@ func (s *StripeService) CreatePayment(order *models.Order, amount float64, email
 	if amount <= 0 {
 		return "", fmt.Errorf("订单金额无效")
 	}
+	// 订单金额是人民币；Stripe 结算币种默认 USD，必须按汇率换算，
+	// 否则 ¥100 会被当成 $100 收款（多收约 7 倍）。
+	settleAmount := amount
+	if s.currency != "" && s.currency != "cny" {
+		if s.cnyRate <= 0 {
+			s.cnyRate = 7.2
+		}
+		settleAmount = amount / s.cnyRate
+	}
 	// Stripe 金额单位为分（最小货币单位）。
 	// 注意必须四舍五入：浮点乘法会产生 1998.9999999999998 这类值，
 	// 直接 int64() 截断会少收 1 分（¥19.99→1998、¥0.29→28、¥1.15→114、¥8.70→869）。
-	// 微信支付侧用的是 fmt.Sprintf("%.0f") 会舍入，两边口径必须一致。
-	unitAmount := int64(math.Round(amount * 100))
+	unitAmount := int64(math.Round(settleAmount * 100))
 	if unitAmount <= 0 {
 		return "", fmt.Errorf("订单金额过小，Stripe 不支持")
 	}
@@ -122,7 +138,7 @@ func (s *StripeService) CreatePayment(order *models.Order, amount float64, email
 		LineItems: []stripeCheckoutLineItem{
 			{
 				PriceData: stripePriceData{
-					Currency:    "usd",
+					Currency:    s.currency,
 					ProductData: stripeProduct{Name: productName},
 					UnitAmount:  unitAmount,
 				},

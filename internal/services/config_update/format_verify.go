@@ -989,9 +989,6 @@ func validateQuantumultX(payload string) error {
 }
 
 // sortFormatDrops 稳定输出顺序（便于测试与报告）
-func sortFormatDrops(d []FormatDropped) {
-	sort.Slice(d, func(i, j int) bool { return d[i].Name < d[j].Name })
-}
 
 // validateClashYAML Clash 输出的结构校验（纯语法，不依赖内核）：
 // YAML 可解析 + proxies 非空 + 每条含 name/type/server/port + type 在白名单 +

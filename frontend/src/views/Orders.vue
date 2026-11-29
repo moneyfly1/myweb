@@ -340,63 +340,16 @@
         </el-descriptions>
       </div>
     </AppDialog>
-    <AppDialog
+    <PaymentDialog
       v-model="paymentQRVisible"
-      title="扫码支付"
-      width="450px"
-      mobile-width="92%"
-      :loading="isCheckingPayment"
-      class="payment-qr-dialog"
-    >
-      <div class="payment-qr-container">
-        <div class="order-info-compact">
-          <div class="info-row">
-            <span class="label">订单号</span>
-            <span class="value">{{ selectedOrder?.order_no }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">应付金额</span>
-            <!-- 支付弹窗展示"还需在线支付"金额（final_amount）；
-                 余额已全额抵扣时为 0，此时回退到订单折后价 -->
-            <span class="value payment-amount">{{ formatMoney(payableOnlineAmount) }}</span>
-          </div>
-        </div>
-        <div class="qr-code-wrapper-compact">
-          <div v-if="paymentQRCode" class="qr-code">
-            <img
-              :src="qrDisplaySrc(paymentQRCode)"
-              alt="支付二维码"
-              @error="onImageError"
-              @load="onImageLoad"
-            />
-          </div>
-          <div v-else class="qr-loading">
-            <el-icon class="is-loading"><Loading /></el-icon>
-            <p>生成中...</p>
-          </div>
-        </div>
-        <div class="payment-actions-compact" v-if="isMobile && paymentUrl && isAlipayPayment(selectedOrder)">
-          <el-button
-            type="success"
-            size="default"
-            @click="openAlipayApp"
-            class="full-width-button"
-          >
-            <el-icon class="button-icon"><Wallet /></el-icon>
-            打开支付宝App
-          </el-button>
-        </div>
-      </div>
-      <template #footer>
-        <FormActionBar
-          :loading="isCheckingPayment"
-          cancel-text="关闭"
-          submit-text="检查支付状态"
-          @cancel="closePaymentQR"
-          @submit="checkPaymentStatus"
-        />
-      </template>
-    </AppDialog>
+      :payment-url="paymentUrl"
+      :payment-method="selectedOrder?.payment_method_name || paymentMethod"
+      :order-no="selectedOrder?.order_no || ''"
+      :amount="payableOnlineAmount"
+      :is-mobile="isMobile"
+      @check="checkPaymentStatus"
+      @close="cleanupPaymentStatusCheck"
+    />
   </div>
 </template>
 <script>
@@ -415,6 +368,7 @@ import { buildAlipayAppUrl, createPaymentQRCode, isPaymentPageUrl, qrDisplaySrc 
 import ResponsiveDataView from '@/components/ResponsiveDataView.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import AppDialog from '@/components/AppDialog.vue'
+import PaymentDialog from '@/components/PaymentDialog.vue'
 import FormActionBar from '@/components/FormActionBar.vue'
 export default {
   name: 'Orders',
@@ -424,6 +378,7 @@ export default {
     ResponsiveDataView,
     PaginationBar,
     AppDialog,
+    PaymentDialog,
     FormActionBar
   },
   setup() {

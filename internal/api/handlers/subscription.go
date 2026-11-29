@@ -66,9 +66,6 @@ func fetchSubscriptionAdmin(c *gin.Context, db *gorm.DB, subID string) (*models.
 // backupClashURLs 返回所有可用域名的 Clash 订阅地址（第一个是主订阅域名）。
 // 域名池 = subscription_domain + subscription_backup_domains + 网站域名；
 // token 相同、同一后端，某个域名被墙时前端/客户端可以换下一个。
-func backupClashURLs(c *gin.Context, subURL string) []string {
-	return clashURLsFromBases(utils.SubscriptionBaseURLs(c.Request, database.GetDB()), subURL)
-}
 
 // clashURLsFromBases 纯字符串拼装（不查库）：列表场景在循环外取一次 bases 复用，
 // 否则每行都要查 system_configs（此前 subscription 管理列表每行 4~8 条 SQL）。
