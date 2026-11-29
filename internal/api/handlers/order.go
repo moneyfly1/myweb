@@ -375,49 +375,6 @@ func scanAdminMergedOrderRefs(db *gorm.DB, keyword string, status string, offset
 	return refs, orderCount + rechargeCount, nil
 }
 
-func extractYipayPaymentType(payType string, orderPaymentMethodName string) string {
-	if strings.HasPrefix(payType, "yipay_") {
-		return strings.TrimPrefix(payType, "yipay_")
-	}
-
-	if orderPaymentMethodName != "" {
-		if strings.Contains(orderPaymentMethodName, "yipay_wxpay") || strings.Contains(orderPaymentMethodName, "易支付-微信") {
-			return "wxpay"
-		}
-		if strings.Contains(orderPaymentMethodName, "yipay_alipay") || strings.Contains(orderPaymentMethodName, "易支付-支付宝") {
-			return "alipay"
-		}
-		if strings.Contains(orderPaymentMethodName, "yipay_qqpay") || strings.Contains(orderPaymentMethodName, "易支付-QQ") {
-			return "qqpay"
-		}
-		if strings.HasPrefix(orderPaymentMethodName, "yipay_") {
-			parts := strings.Split(orderPaymentMethodName, "yipay_")
-			if len(parts) > 1 {
-				for _, part := range parts {
-					if strings.HasPrefix(part, "wxpay") {
-						return "wxpay"
-					} else if strings.HasPrefix(part, "alipay") {
-						return "alipay"
-					} else if strings.HasPrefix(part, "qqpay") {
-						return "qqpay"
-					}
-				}
-			}
-		}
-	}
-	return "alipay"
-}
-
-func extractCodepayPaymentType(payType string, reqMethod string) string {
-	if reqMethod != "" && strings.HasPrefix(reqMethod, "codepay_") {
-		return strings.TrimPrefix(reqMethod, "codepay_")
-	}
-	if strings.HasPrefix(payType, "codepay_") {
-		return strings.TrimPrefix(payType, "codepay_")
-	}
-	return "alipay"
-}
-
 func generatePaymentURL(db *gorm.DB, order *models.Order, paymentConfig *models.PaymentConfig, reqMethod string, amount float64) (string, error) {
 	markPendingTransactionsFailed := func(err error) (string, error) {
 		if order != nil && order.ID > 0 {
@@ -508,11 +465,11 @@ func generatePaymentURL(db *gorm.DB, order *models.Order, paymentConfig *models.
 			if err != nil {
 				return markPendingTransactionsFailed(err)
 			}
-			pType := extractYipayPaymentType(paymentConfig.PayType, "")
+			pType := utils.ExtractYipayPaymentType(paymentConfig.PayType, "")
 			if reqMethod != "" && strings.HasPrefix(reqMethod, "yipay_") {
 				pType = strings.TrimPrefix(reqMethod, "yipay_")
 			} else if order.PaymentMethodName.Valid {
-				pType = extractYipayPaymentType(paymentConfig.PayType, order.PaymentMethodName.String)
+				pType = utils.ExtractYipayPaymentType(paymentConfig.PayType, order.PaymentMethodName.String)
 			}
 			url, err := service.CreatePayment(order, amount, pType)
 			if err != nil {
@@ -525,7 +482,7 @@ func generatePaymentURL(db *gorm.DB, order *models.Order, paymentConfig *models.
 			if err != nil {
 				return markPendingTransactionsFailed(err)
 			}
-			pType := extractCodepayPaymentType(paymentConfig.PayType, reqMethod)
+			pType := utils.ExtractCodepayPaymentType(paymentConfig.PayType, reqMethod)
 			url, err := service.CreatePayment(order, amount, pType)
 			if err != nil {
 				return markPendingTransactionsFailed(err)

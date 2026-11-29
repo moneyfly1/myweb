@@ -1019,8 +1019,8 @@ func (s *Scheduler) releaseExpiredServiceOrders() {
 				}
 			}
 			if err := db.Model(o).Updates(map[string]interface{}{
-				"status":      "expired",
-				"refunded":    false,
+				"status":   "expired",
+				"refunded": false,
 			}).Error; err != nil {
 				log.Printf("releaseExpiredServiceOrders: update %s failed: %v", o.OrderNo, err)
 			}

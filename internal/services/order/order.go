@@ -391,7 +391,7 @@ func (s *OrderService) CreateOrder(userID uint, params CreateOrderParams) (*mode
 		ExtraData:       database.NullString(string(extraDataJSON)),
 		CreatedAt:       now,
 		// 未支付订单 30 分钟有效：到期由 GetOrderStatusByNo 触发过期退款，避免余额长期冻结
-		ExpireTime:      database.NullTime(now.Add(30 * time.Minute)),
+		ExpireTime: database.NullTime(now.Add(30 * time.Minute)),
 	}
 
 	if coupon != nil {
@@ -624,7 +624,7 @@ func (s *OrderService) generatePaymentURLWithUA(order *models.Order, payType str
 		if err != nil {
 			return markTransactionFailed(err)
 		}
-		paymentType := extractYipayType(payType)
+		paymentType := utils.ExtractYipayPaymentType(payType, "")
 		utils.LogInfo("易支付生成支付链接: payType=%s, extracted_paymentType=%s, order_no=%s", payType, paymentType, order.OrderNo)
 		if userAgent != "" {
 			utils.LogInfo("易支付使用UserAgent: %s", userAgent)
@@ -644,7 +644,7 @@ func (s *OrderService) generatePaymentURLWithUA(order *models.Order, payType str
 		if err != nil {
 			return markTransactionFailed(err)
 		}
-		codepayType := extractCodepayType(payType)
+		codepayType := utils.ExtractCodepayPaymentType(payType, "")
 		utils.LogInfo("码支付生成支付链接: payType=%s, extracted_paymentType=%s, order_no=%s", payType, codepayType, order.OrderNo)
 		url, err := svc.CreatePayment(order, amount, codepayType)
 		if err != nil {
@@ -654,20 +654,6 @@ func (s *OrderService) generatePaymentURLWithUA(order *models.Order, payType str
 	default:
 		return markTransactionFailed(fmt.Errorf("不支持的支付方式: %s", paymentConfig.PayType))
 	}
-}
-
-func extractYipayType(payType string) string {
-	if strings.HasPrefix(payType, "yipay_") {
-		return strings.TrimPrefix(payType, "yipay_")
-	}
-	return "alipay"
-}
-
-func extractCodepayType(payType string) string {
-	if strings.HasPrefix(payType, "codepay_") {
-		return strings.TrimPrefix(payType, "codepay_")
-	}
-	return "alipay"
 }
 
 func (s *OrderService) sendPaymentSuccessEmail(user *models.User, order *models.Order, pkg *models.Package, amount float64, paymentMethod string) {

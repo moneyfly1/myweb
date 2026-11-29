@@ -318,10 +318,10 @@ func (c *Client) Prolong(activationID string, durationHours int) (string, error)
 
 // RentNumberResult 租号结果（平台 getRentNumber 返回 JSON）。
 type RentNumberResult struct {
-	ActivationID  string  `json:"activationId"`
-	PhoneNumber   string  `json:"phoneNumber"`
+	ActivationID   string  `json:"activationId"`
+	PhoneNumber    string  `json:"phoneNumber"`
 	ActivationCost float64 `json:"activationCost"`
-	EndTime       string  `json:"activationEndTime"`
+	EndTime        string  `json:"activationEndTime"`
 }
 
 // GetRentNumber 购买租号号码（durationHours：24/72/168/336/720/1440/2160/4320）。

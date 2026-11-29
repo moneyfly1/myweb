@@ -298,7 +298,6 @@ func (dm *DeviceManager) findClashMetaAndroidAliasDevice(subscriptionID uint, us
 	return nil, gorm.ErrRecordNotFound
 }
 
-
 // FindExistingDeviceWithHeaders 同 FindExistingDevice，但带上 X-MF-* 头：
 // 设备身份优先用客户端上报的稳定设备 ID（X-MF-Device-Id），并支持把按旧算法
 // （含版本号）写入的存量行「认领」过来 —— 见 GenerateLegacyDeviceHash。
