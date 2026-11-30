@@ -731,6 +731,7 @@ export const configUpdateAPI = {
   clearLogs: () => api.post('/admin/config-update/logs/clear'),
 }
 export const ticketAPI = {
+  getTicketEmailLogs: (params) => api.get('/tickets/admin/email-logs', { params }),
   createTicket: (data) => api.post('/tickets/', data),
   getUserTickets: (params) => api.get('/tickets/', { params }),
   getTicket: (id) => api.get(`/tickets/${id}`),

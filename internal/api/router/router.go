@@ -295,6 +295,7 @@ func SetupRouter() *gin.Engine {
 		{
 			ticketsAdmin.GET("/all", handlers.GetAdminTickets)
 			ticketsAdmin.GET("/statistics", handlers.GetAdminTicketStatistics)
+			ticketsAdmin.GET("/email-logs", handlers.GetTicketEmailLogs)
 			ticketsAdmin.GET("/:id", handlers.GetAdminTicket)
 			ticketsAdmin.PUT("/:id", handlers.UpdateTicketStatus)
 		}

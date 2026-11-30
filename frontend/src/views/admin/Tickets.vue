@@ -3,6 +3,7 @@
     <div class="page-header">
       <h1>工单管理</h1>
       <div class="header-actions">
+        <el-button @click="openEmailLogs" class="refresh-btn">📧 回复邮件状态</el-button>
         <el-button @click="loadTickets" :loading="loading" class="refresh-btn">
           <el-icon><Refresh /></el-icon>
           <span class="desktop-only">刷新</span>
@@ -398,6 +399,37 @@
         />
       </template>
     </AppDialog>
+
+    <AppDialog v-model="emailLogsVisible" title="工单回复邮件状态" width="900px" mobile-width="94%">
+      <div class="email-stats">
+        <span class="stat ok">发送成功 {{ emailLogs.stats.sent }}</span>
+        <span class="stat warn">待发送 {{ emailLogs.stats.pending }}</span>
+        <span class="stat err">失败 {{ emailLogs.stats.failed }}</span>
+        <el-select v-model="emailLogs.status" placeholder="状态" clearable style="width:120px" @change="loadEmailLogs">
+          <el-option label="成功" value="sent" />
+          <el-option label="待发送" value="pending" />
+          <el-option label="失败" value="failed" />
+        </el-select>
+        <el-input v-model="emailLogs.q" placeholder="收件人/标题" clearable style="width:200px" @keyup.enter="loadEmailLogs" @clear="loadEmailLogs" />
+        <el-button @click="loadEmailLogs" :loading="emailLogs.loading">刷新</el-button>
+      </div>
+      <el-table :data="emailLogs.items" size="small" v-loading="emailLogs.loading">
+        <el-table-column prop="to_email" label="收件人" min-width="170" />
+        <el-table-column prop="subject" label="主题" min-width="150" />
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.status === 'sent' ? 'success' : row.status === 'failed' ? 'danger' : 'warning'">{{ row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="retry_count" label="重试" width="60" />
+        <el-table-column prop="sent_at" label="发送时间" min-width="150" />
+        <el-table-column prop="created_at" label="创建时间" min-width="150" />
+        <el-table-column prop="error_message" label="错误" min-width="160" show-overflow-tooltip />
+      </el-table>
+      <div class="pager">
+        <el-pagination v-model:current-page="emailLogs.page" :page-size="emailLogs.size" :total="emailLogs.total" layout="prev, pager, next, total" @current-change="loadEmailLogs" />
+      </div>
+    </AppDialog>
   </div>
 </template>
 <script setup>
@@ -428,6 +460,23 @@ import FormActionBar from '@/components/FormActionBar.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ResponsiveDataView from '@/components/ResponsiveDataView.vue'
 const loading = ref(false)
+const emailLogsVisible = ref(false)
+const emailLogs = reactive({ loading: false, items: [], total: 0, page: 1, size: 20, status: '', q: '', stats: { sent: 0, pending: 0, failed: 0 } })
+const loadEmailLogs = async () => {
+  emailLogs.loading = true
+  try {
+    const res = await ticketAPI.getTicketEmailLogs({ page: emailLogs.page, size: emailLogs.size, status: emailLogs.status || undefined, q: emailLogs.q || undefined })
+    const data = res.data?.data || res.data || {}
+    emailLogs.items = data.items || []
+    emailLogs.total = data.total || 0
+    emailLogs.stats = data.stats || { sent: 0, pending: 0, failed: 0 }
+  } catch (e) {
+    ElMessage.error(apiErrorMessage(e, '加载邮件记录失败'))
+  } finally {
+    emailLogs.loading = false
+  }
+}
+const openEmailLogs = () => { emailLogsVisible.value = true; loadEmailLogs() }
 const replying = ref(false)
 const statusUpdating = ref(false)
 const notesUpdating = ref(false)
