@@ -1952,6 +1952,23 @@ func (s *ConfigUpdateService) generateDefaultClashYAML(proxies []*ProxyNode, pro
 // 这修正了此前的行为：超限直接把节点全换成错误节点，用户看到"请升级设备"且完全连不上，
 // 而这类超限往往只是换了台设备/重装客户端，直接断服务并不合理。
 func (s *ConfigUpdateService) buildSubscriptionNodes(ctx *SubscriptionContext) []*ProxyNode {
+	// 真实节点名统一加「客户ID-」前缀：Clash / 小火箭 / v2rayN / MoneyFly 等所有客户端的
+	// 节点列表里都能直接看到归属客户，避免找错人。提示节点（官网/到期/设备/客服）不加。
+	if ctx.Subscription.ID > 0 && len(ctx.Proxies) > 0 {
+		prefix := fmt.Sprintf("%d-", ctx.Subscription.ID)
+		prefixed := make([]*ProxyNode, 0, len(ctx.Proxies))
+		for _, p := range ctx.Proxies {
+			if p == nil {
+				continue
+			}
+			cp := *p // 浅拷贝：只改 Name，Options 共享（只读）
+			if !isClashInfoNode(p) && !strings.HasPrefix(cp.Name, prefix) {
+				cp.Name = prefix + cp.Name
+			}
+			prefixed = append(prefixed, &cp)
+		}
+		ctx.Proxies = prefixed
+	}
 	if ctx.Status == StatusNormal {
 		return s.addInfoNodes(ctx.Proxies, ctx)
 	}
