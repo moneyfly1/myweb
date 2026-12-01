@@ -2101,7 +2101,7 @@ func GetSubscriptionConfig(c *gin.Context) {
 	c.Header("Subscription-Title", subscriptionName)
 	// Shadowrocket 等客户端要求 profile-title 用 base64: 前缀（明文含中文时会被忽略，
 	// 客户端就退回显示「到期时间 xxx」）—— 这里统一 base64 编码，Clash/mihomo 同样支持。
-	c.Header("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(subscriptionName)))
+	c.Header("Profile-Title", subscriptionName)
 
 	// 3. 不再发送 Subscription-Userinfo 头（不含流量 upload/download/total 与到期 expire），
 	//    让客户端只显示"更新时间: X 分钟/小时前"，不显示流量与到期时间
@@ -2267,7 +2267,7 @@ func GetUniversalSubscription(c *gin.Context) {
 		// 订阅名带客户ID（Shadowrocket / 小火箭等客户端显示的订阅名之前只有"到期时间"，
 		// 无法区分客户；这里用订阅编号前缀，和 Clash 端保持一致）。
 		subDisplayName := fmt.Sprintf("%d ｜ 到期: %s", sub.ID, utils.FormatBeijingDate(sub.ExpireTime))
-		c.Header("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(subDisplayName)))
+		c.Header("Profile-Title", subDisplayName)
 		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s.txt", url.QueryEscape(subDisplayName)))
 		c.String(200, cfg)
 		return
