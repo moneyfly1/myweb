@@ -1379,8 +1379,8 @@ export default {
         const kept = data.kept ?? 0
         const total = data.total ?? imported
         if (subReplaceMode.value) {
-          if (imported > 0 || updated > 0 || kept > 0) {
-            ElMessage.success(res.data?.message || `订阅更新完成：新增 ${imported} 个，更新 ${updated} 个，保留 ${kept} 个`)
+          if (imported > 0 || updated > 0 || removed > 0) {
+            ElMessage.success(res.data?.message || `订阅更新完成：新增 ${imported} 个，更新 ${updated} 个，删除失效 ${removed} 个`)
             showAddDialog.value = false
             loadCustomNodes()
             loadSubscriptionList()
@@ -1450,8 +1450,8 @@ export default {
         const data = res.data?.data ?? {}
         const imported = data.imported ?? 0
         const updated = data.updated ?? 0
-        const kept = data.kept ?? 0
-        if (res.data?.success && (imported > 0 || updated > 0 || kept > 0)) {
+        const removed = data.removed ?? 0
+        if (res.data?.success && (imported > 0 || updated > 0 || removed > 0)) {
           ElMessage.success(res.data.message || '订阅更新完成')
           loadCustomNodes()
           loadSubscriptionList()
