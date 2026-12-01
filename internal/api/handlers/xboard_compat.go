@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -272,7 +273,7 @@ func GetClientSubscribeXBoardCompat(c *gin.Context) {
 	c.Header("Content-Type", contentType)
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", encodedName))
 	c.Header("Subscription-Title", subscriptionName)
-	c.Header("Profile-Title", subscriptionName)
+	c.Header("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(subscriptionName)))
 	// 不发送 Subscription-Userinfo 头：去掉流量与到期时间显示，客户端只显示"更新时间: X 分钟前"
 	// 更新间隔：Clash / mihomo 规范里 **单位是小时**（客户端按 小时×60 显示成分钟），
 	// 所以 1 = 60 分钟。以前这里写 60 被客户端当成 60 小时 → 面板显示「3600 分钟」。
