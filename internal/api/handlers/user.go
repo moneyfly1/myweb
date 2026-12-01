@@ -273,6 +273,13 @@ func GetUsers(c *gin.Context) {
 	pagination := utils.ParsePagination(c)
 	page := pagination.Page
 	size := pagination.Size
+	searchKeywordRaw := strings.TrimSpace(c.Query("keyword"))
+	searchID := uint(0)
+	if searchKeywordRaw != "" {
+		if id, err := strconv.ParseUint(searchKeywordRaw, 10, 64); err == nil {
+			searchID = uint(id)
+		}
+	}
 	if kw := c.Query("keyword"); kw != "" {
 		escapedKw := utils.EscapeLikePattern(utils.SanitizeSearchKeyword(kw))
 		searchPattern := "%" + escapedKw + "%"
@@ -500,10 +507,28 @@ func GetUsers(c *gin.Context) {
 			"last_node_report_at": lastNodeReportAt,
 		}
 
+		// 标记匹配来源，避免「客户ID」与「邮箱/用户名里的数字」撞车时找错人
+		matchType := ""
+		if searchKeywordRaw != "" {
+			idHit := searchID != 0 && u.ID == searchID
+			kwLower := strings.ToLower(searchKeywordRaw)
+			keywordHit := strings.Contains(strings.ToLower(u.Username), kwLower) ||
+				strings.Contains(strings.ToLower(u.Email), kwLower) ||
+				strings.Contains(strings.ToLower(notes), kwLower)
+			switch {
+			case idHit && keywordHit:
+				matchType = "both"
+			case idHit:
+				matchType = "id"
+			case keywordHit:
+				matchType = "keyword"
+			}
+		}
 		list = append(list, gin.H{
 			"id":                u.ID,
 			"username":          u.Username,
 			"email":             u.Email,
+			"match_type":        matchType,
 			"activity":          activityInfo,
 			"balance":           u.Balance,
 			"total_consumption": u.TotalConsumption,
