@@ -541,9 +541,16 @@ func GetAdminSubscriptions(c *gin.Context) {
 		// 用子查询匹配用户，避免 JOIN 影响 Count 和 Preload
 		userSubQuery := db.Model(&models.User{}).Select("id").Where("username LIKE ? OR email LIKE ? OR notes LIKE ?", likeKey, likeKey, likeKey)
 		resetSubQuery := db.Model(&models.SubscriptionReset{}).Select("DISTINCT user_id").Where("old_subscription_url LIKE ?", likeKey)
-		query = query.Where(
-			"subscriptions.subscription_url LIKE ? OR subscriptions.user_id IN (?) OR subscriptions.user_id IN (?)",
-			likeKey, userSubQuery, resetSubQuery)
+		// 支持按「订阅 ID」或「客户 ID」精确搜索（纯数字时）
+		if id, err := strconv.ParseUint(strings.TrimSpace(keyword), 10, 64); err == nil {
+			query = query.Where(
+				"subscriptions.subscription_url LIKE ? OR subscriptions.user_id IN (?) OR subscriptions.user_id IN (?) OR subscriptions.id = ? OR subscriptions.user_id = ?",
+				likeKey, userSubQuery, resetSubQuery, id, id)
+		} else {
+			query = query.Where(
+				"subscriptions.subscription_url LIKE ? OR subscriptions.user_id IN (?) OR subscriptions.user_id IN (?)",
+				likeKey, userSubQuery, resetSubQuery)
+		}
 	}
 
 	if status := c.Query("status"); status != "" {

@@ -17,7 +17,7 @@
           <div class="search-input-wrapper">
             <el-input
               v-model="searchForm.keyword"
-              placeholder="搜索邮箱、用户名或备注"
+              placeholder="搜索邮箱、用户名、备注或客户 ID"
               class="mobile-search-input"
               clearable
               @input="debouncedSearch"
@@ -92,7 +92,7 @@
         <el-form-item label="搜索">
           <el-input
             v-model="searchForm.keyword"
-            placeholder="搜索邮箱、用户名或备注"
+            placeholder="搜索邮箱、用户名、备注或客户 ID"
             class="keyword-search-input"
             clearable
             @input="debouncedSearch"

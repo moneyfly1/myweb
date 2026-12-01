@@ -166,7 +166,7 @@
         <el-form-item label="搜索">
           <el-input
             v-model="searchForm.keyword"
-            placeholder="输入QQ、订阅地址或旧订阅地址进行搜索"
+            placeholder="输入QQ、订阅地址、订阅ID 或 客户ID 进行搜索"
             class="subscription-search-input"
             clearable
             @input="debouncedSearchSubscriptions"

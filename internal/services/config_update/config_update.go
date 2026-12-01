@@ -1755,14 +1755,9 @@ func (s *ConfigUpdateService) generateClashYAML(proxies []*ProxyNode, ctx *Subsc
 		}
 	}
 
-	subName := "订阅异常"
-	if ctx.Status == StatusNormal {
-		exp := "无限期"
-		if !ctx.Subscription.ExpireTime.IsZero() {
-			exp = utils.FormatBeijingDate(ctx.Subscription.ExpireTime)
-		}
-		subName = "到期: " + exp
-	}
+	// 统一用 GenerateSubscriptionName（含客户 ID 前缀，如「1761 ｜ 到期: 2027-11-21」），
+	// 避免 Clash YAML 的 name / HTTP 文件名 / 其他格式各自拼一套名称。
+	subName := s.GenerateSubscriptionName(ctx)
 
 	tplPath := filepath.Clean(filepath.Join("uploads", "config", "temp.yaml"))
 	if cfg, err := s.getConfig(); err == nil {
@@ -1896,27 +1891,33 @@ func (s *ConfigUpdateService) updateProxyGroups(groups []interface{}, proxyNames
 }
 
 func (s *ConfigUpdateService) GenerateSubscriptionName(ctx *SubscriptionContext) string {
+	// 订阅名称统一带「客户 ID」前缀，方便在客户端订阅列表里直接定位客户。
+	// 用户后台/管理后台看到的订阅编号就是 subscriptions.id（如 1761）。
+	idPrefix := ""
+	if ctx.Subscription.ID > 0 {
+		idPrefix = fmt.Sprintf("%d ｜ ", ctx.Subscription.ID)
+	}
 	if ctx.Status != StatusNormal {
 		switch ctx.Status {
 		case StatusExpired:
-			return "订阅已过期"
+			return idPrefix + "订阅已过期"
 		case StatusInactive:
-			return "订阅已失效"
+			return idPrefix + "订阅已失效"
 		case StatusAccountAbnormal:
-			return "账户异常"
+			return idPrefix + "账户异常"
 		case StatusDeviceOverLimit:
-			return "设备超限"
+			return idPrefix + "设备超限"
 		case StatusSystemError:
-			return "系统繁忙"
+			return idPrefix + "系统繁忙"
 		default:
-			return "订阅异常"
+			return idPrefix + "订阅异常"
 		}
 	}
 	expireTimeStr := "无限期"
 	if !ctx.Subscription.ExpireTime.IsZero() {
 		expireTimeStr = utils.FormatBeijingDate(ctx.Subscription.ExpireTime)
 	}
-	return fmt.Sprintf("到期: %s", expireTimeStr)
+	return fmt.Sprintf("%s到期: %s", idPrefix, expireTimeStr)
 }
 
 func (s *ConfigUpdateService) generateDefaultClashYAML(proxies []*ProxyNode, proxyNames, realProxyNames []string, subName string) string {

@@ -277,7 +277,14 @@ func GetUsers(c *gin.Context) {
 		escapedKw := utils.EscapeLikePattern(utils.SanitizeSearchKeyword(kw))
 		searchPattern := "%" + escapedKw + "%"
 		// 使用 COALESCE 处理 NULL 值，确保备注搜索能正常工作
-		query = query.Where("username LIKE ? OR email LIKE ? OR COALESCE(notes, '') LIKE ?", searchPattern, searchPattern, searchPattern)
+		cond := "username LIKE ? OR email LIKE ? OR COALESCE(notes, '') LIKE ?"
+		args := []interface{}{searchPattern, searchPattern, searchPattern}
+		// 支持按「客户 ID」精确搜索（纯数字时）
+		if id, err := strconv.ParseUint(strings.TrimSpace(kw), 10, 64); err == nil {
+			cond += " OR id = ?"
+			args = append(args, id)
+		}
+		query = query.Where(cond, args...)
 	}
 	if st := c.Query("status"); st != "" {
 		switch st {
