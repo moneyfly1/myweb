@@ -1251,7 +1251,7 @@ export default {
         let expiryDisplayName = ''
         if (subscription.expire_time) {
           const expireDate = dayjs(subscription.expire_time).tz('Asia/Shanghai')
-          expiryDisplayName = `到期时间${expireDate.format('YYYY-MM-DD HH:mm:ss')}`
+          expiryDisplayName = `${subscription.id} ｜ 到期时间 ${expireDate.format('YYYY-MM-DD HH:mm:ss')}`
         } else {
           expiryDisplayName = subscription.subscription_url || '订阅'
         }
@@ -1266,7 +1266,7 @@ export default {
           const year = expireDate.getFullYear()
           const month = String(expireDate.getMonth() + 1).padStart(2, '0')
           const day = String(expireDate.getDate()).padStart(2, '0')
-          expiryDisplayName = `到期时间${year}-${month}-${day}`
+          expiryDisplayName = `${subscription.id} ｜ 到期时间 ${year}-${month}-${day}`
         } else {
           expiryDisplayName = subscription.subscription_url
         }

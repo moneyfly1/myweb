@@ -651,7 +651,10 @@ export default {
             try {
               const expireDate = dayjs(subscription.value.expire_time).tz('Asia/Shanghai')
               if (expireDate.isValid()) {
-                expiryDisplayName = `到期时间${expireDate.format('YYYY-MM-DD HH:mm:ss')}`
+                // 订阅名带上客户ID（订阅编号），扫码后在客户端里能直接定位客户
+                const subId = subscription.value?.id
+                const idPrefix = subId ? `${subId} ｜ ` : ''
+                expiryDisplayName = `${idPrefix}到期时间 ${expireDate.format('YYYY-MM-DD HH:mm:ss')}`
               }
             } catch (e) {
               expiryDisplayName = subscription.value.expire_time
