@@ -1922,6 +1922,8 @@ func (s *ConfigUpdateService) GenerateSubscriptionName(ctx *SubscriptionContext)
 
 func (s *ConfigUpdateService) generateDefaultClashYAML(proxies []*ProxyNode, proxyNames, realProxyNames []string, subName string) string {
 	var b strings.Builder
+	// 文件头注释：订阅名（含客户ID），方便直接打开配置文件时也能看到归属客户
+	b.WriteString(fmt.Sprintf("# 订阅: %s\n", subName))
 	b.WriteString(fmt.Sprintf("name: %s\nport: 7890\nsocks-port: 7891\nallow-lan: true\nmode: Rule\nlog-level: info\nexternal-controller: 127.0.0.1:9090\n\nproxies:\n", s.escapeYAMLString(subName)))
 
 	for _, p := range proxies {
