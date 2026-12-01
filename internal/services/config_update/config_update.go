@@ -1424,8 +1424,12 @@ func (s *ConfigUpdateService) GetSubscriptionContext(token, clientIP, userAgent 
 	// 设置了专线到期时间且未过期 或 开启了不限制设备 → 跳过设备数量限制
 	if !specialActive && !user.SpecialNodeUnlimitedDevices {
 		// 用在线设备数判定「设备超限」：换网络产生的历史行不该把用户挡在门外
-		devices, _ := device.CountOnlineDevices(s.db, sub.ID)
-		ctx.CurrentDevices, ctx.DeviceLimit = int(devices), sub.DeviceLimit
+		// 超限判定用「在线设备数」（换网络产生的历史行不该把用户挡在门外）；
+		// 但下发给用户看的「设备: x/y」要用**已绑定设备总数**，否则老设备不在线时
+		// 用户会看到 x 比实际少（如已有 2 台离线 + 1 台新设备，显示 1/5 而不是 3/5）。
+		onlineDevices, _ := device.CountOnlineDevices(s.db, sub.ID)
+		activeDevices, _ := device.CountActiveDevices(s.db, sub.ID)
+		ctx.CurrentDevices, ctx.DeviceLimit = int(activeDevices), sub.DeviceLimit
 
 		// 设备数上限 0 = **拒绝**（不是"不限制"）：只下发错误节点，
 		// 客户端拿到「设备数量超限」提示，无法连接任何节点。
@@ -1435,7 +1439,7 @@ func (s *ConfigUpdateService) GetSubscriptionContext(token, clientIP, userAgent 
 			return ctx
 		}
 
-		if sub.DeviceLimit > 0 && ctx.CurrentDevices >= sub.DeviceLimit {
+		if sub.DeviceLimit > 0 && int(onlineDevices) >= sub.DeviceLimit {
 			// 用带请求头的查找：客户端上报了稳定设备 ID（X-MF-Device-Id）时按 ID 判断，
 			// 否则退化为 UA/指纹（与原行为一致）。
 			//
