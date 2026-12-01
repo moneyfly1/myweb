@@ -630,6 +630,14 @@ func GetAdminSubscriptions(c *gin.Context) {
 }
 
 func buildSubscriptionListData(db *gorm.DB, subscriptions []models.Subscription, c *gin.Context) []gin.H {
+	// 搜索词（数字时用于区分：命中订阅ID / 客户ID / 仅关键词）
+	adminSearchKeyword := strings.TrimSpace(c.DefaultQuery("search", c.Query("keyword")))
+	adminSearchID := uint(0)
+	if adminSearchKeyword != "" {
+		if id, err := strconv.ParseUint(adminSearchKeyword, 10, 64); err == nil {
+			adminSearchID = uint(id)
+		}
+	}
 	if len(subscriptions) == 0 {
 		return []gin.H{}
 	}
@@ -756,9 +764,32 @@ func buildSubscriptionListData(db *gorm.DB, subscriptions []models.Subscription,
 			clashCount = int(clashMap[sub.ID])
 		}
 
+		// 匹配来源标注：数字搜索时区分「订阅ID / 客户ID / 关键词」，避免两个客户分不清
+		matchType := ""
+		if adminSearchKeyword != "" {
+			subIDHit := adminSearchID != 0 && sub.ID == adminSearchID
+			uidHit := adminSearchID != 0 && sub.UserID == adminSearchID
+			kwLower := strings.ToLower(adminSearchKeyword)
+			emailStr, _ := userInfo["email"].(string)
+			nameStr, _ := userInfo["username"].(string)
+			keywordHit := strings.Contains(strings.ToLower(emailStr), kwLower) ||
+				strings.Contains(strings.ToLower(nameStr), kwLower) ||
+				strings.Contains(strings.ToLower(sub.SubscriptionURL), kwLower)
+			switch {
+			case subIDHit && uidHit:
+				matchType = "both"
+			case subIDHit:
+				matchType = "subscription_id"
+			case uidHit:
+				matchType = "user_id"
+			case keywordHit:
+				matchType = "keyword"
+			}
+		}
 		list = append(list, gin.H{
 			"id":               sub.ID,
 			"user_id":          sub.UserID,
+			"match_type":       matchType,
 			"user":             userInfo,
 			"username":         userInfo["username"],
 			"email":            userInfo["email"],

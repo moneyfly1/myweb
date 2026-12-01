@@ -298,6 +298,14 @@
                 <div class="qq-info">
                   <div class="qq-email">
                     <span>{{ scope.row.user?.email || '未知' }}</span>
+                    <el-tag
+                      v-if="scope.row.match_type"
+                      size="small"
+                      style="margin-left:4px"
+                      :type="scope.row.match_type === 'subscription_id' || scope.row.match_type === 'both' ? 'warning' : scope.row.match_type === 'user_id' ? 'success' : 'info'"
+                    >
+                      {{ scope.row.match_type === 'subscription_id' ? '订阅ID' : scope.row.match_type === 'both' ? '订阅ID' : scope.row.match_type === 'user_id' ? '客户ID' : '关键词' }}
+                    </el-tag>
                     <el-dropdown
                       trigger="click"
                       @command="mode => updateUserLineMode(scope.row.user, mode)"
