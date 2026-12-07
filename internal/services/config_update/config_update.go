@@ -2826,6 +2826,14 @@ func (s *ConfigUpdateService) getQueryFromOptions(n *ProxyNode) url.Values {
 			q.Set("downmbps", t)
 			q.Set("mbpsDown", t)
 		}
+		// Hysteria2 的 salamander 混淆参数：采集解析时已保存到 Options，
+		// 生成链接时必须一并回填，否则客户端拿到的是“缺少 obfs”的无效链接（连接超时）。
+		if obfs := optVal[string](n.Options, "obfs"); obfs != "" {
+			q.Set("obfs", obfs)
+		}
+		if obfsPwd := optVal[string](n.Options, "obfs-password"); obfsPwd != "" {
+			q.Set("obfs-password", obfsPwd)
+		}
 	case "tuic":
 		if cc := optVal[string](n.Options, "congestion_control"); cc != "" {
 			q.Set("congestion_control", cc)
