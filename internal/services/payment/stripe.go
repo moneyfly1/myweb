@@ -1,15 +1,17 @@
 package payment
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
+	"cboard-go/internal/core/database"
 	"cboard-go/internal/models"
+	"cboard-go/internal/utils"
 )
 
 // ============================================================
@@ -25,6 +27,8 @@ type StripeService struct {
 	webhookSecret string
 	returnURL     string
 	notifyURL     string
+	currency      string
+	cnyRate       float64
 }
 
 func NewStripeService(paymentConfig *models.PaymentConfig) (*StripeService, error) {
@@ -35,7 +39,7 @@ func NewStripeService(paymentConfig *models.PaymentConfig) (*StripeService, erro
 	if secretKey == "" {
 		return nil, fmt.Errorf("Stripe Secret Key 未配置")
 	}
-	svc := &StripeService{secretKey: secretKey}
+	svc := &StripeService{secretKey: secretKey, currency: "usd", cnyRate: 7.2}
 	if paymentConfig.ReturnURL.Valid {
 		svc.returnURL = strings.TrimSpace(paymentConfig.ReturnURL.String)
 	}
@@ -47,6 +51,20 @@ func NewStripeService(paymentConfig *models.PaymentConfig) (*StripeService, erro
 		if json.Unmarshal([]byte(paymentConfig.ConfigJSON.String), &cfg) == nil {
 			if ws, ok := cfg["webhook_secret"].(string); ok && ws != "" {
 				svc.webhookSecret = ws
+			}
+			if cur, ok := cfg["currency"].(string); ok && cur != "" {
+				svc.currency = strings.ToLower(strings.TrimSpace(cur))
+			}
+			if rate, ok := cfg["cny_usd_rate"].(float64); ok && rate > 0 {
+				svc.cnyRate = rate
+			}
+		}
+	}
+	// return_url 未配置时用站点域名兜底
+	if svc.returnURL == "" {
+		if db := database.GetDB(); db != nil {
+			if dom := utils.GetDomainFromDB(db); dom != "" {
+				svc.returnURL = "https://" + dom + "/payment/return"
 			}
 		}
 	}
@@ -85,11 +103,19 @@ func (s *StripeService) CreatePayment(order *models.Order, amount float64, email
 	if amount <= 0 {
 		return "", fmt.Errorf("订单金额无效")
 	}
+	// 订单金额是人民币；Stripe 结算币种默认 USD，必须按汇率换算，
+	// 否则 ¥100 会被当成 $100 收款（多收约 7 倍）。
+	settleAmount := amount
+	if s.currency != "" && s.currency != "cny" {
+		if s.cnyRate <= 0 {
+			s.cnyRate = 7.2
+		}
+		settleAmount = amount / s.cnyRate
+	}
 	// Stripe 金额单位为分（最小货币单位）。
 	// 注意必须四舍五入：浮点乘法会产生 1998.9999999999998 这类值，
 	// 直接 int64() 截断会少收 1 分（¥19.99→1998、¥0.29→28、¥1.15→114、¥8.70→869）。
-	// 微信支付侧用的是 fmt.Sprintf("%.0f") 会舍入，两边口径必须一致。
-	unitAmount := int64(math.Round(amount * 100))
+	unitAmount := int64(math.Round(settleAmount * 100))
 	if unitAmount <= 0 {
 		return "", fmt.Errorf("订单金额过小，Stripe 不支持")
 	}
@@ -112,7 +138,7 @@ func (s *StripeService) CreatePayment(order *models.Order, amount float64, email
 		LineItems: []stripeCheckoutLineItem{
 			{
 				PriceData: stripePriceData{
-					Currency:    "usd",
+					Currency:    s.currency,
 					ProductData: stripeProduct{Name: productName},
 					UnitAmount:  unitAmount,
 				},
@@ -124,8 +150,27 @@ func (s *StripeService) CreatePayment(order *models.Order, amount float64, email
 		reqBody.CustomerEmail = email
 	}
 
-	body, _ := json.Marshal(reqBody)
-	resp, err := s.postJSON("/v1/checkout/sessions", body)
+	// Stripe Checkout Session 只接受 application/x-www-form-urlencoded（原实现用 JSON 必然失败）
+	form := url.Values{}
+	form.Set("mode", reqBody.Mode)
+	form.Set("success_url", reqBody.SuccessURL)
+	form.Set("cancel_url", reqBody.CancelURL)
+	form.Set("client_reference_id", reqBody.ClientReferenceID)
+	form.Set("payment_method_types[0]", "card")
+	if reqBody.CustomerEmail != "" {
+		form.Set("customer_email", reqBody.CustomerEmail)
+	}
+	for k, v := range reqBody.Metadata {
+		form.Set("metadata["+k+"]", v)
+	}
+	for i, li := range reqBody.LineItems {
+		prefix := fmt.Sprintf("line_items[%d]", i)
+		form.Set(prefix+"[price_data][currency]", li.PriceData.Currency)
+		form.Set(prefix+"[price_data][unit_amount]", fmt.Sprintf("%d", li.PriceData.UnitAmount))
+		form.Set(prefix+"[price_data][product_data][name]", li.PriceData.ProductData.Name)
+		form.Set(prefix+"[quantity]", fmt.Sprintf("%d", li.Quantity))
+	}
+	resp, err := s.postForm("/v1/checkout/sessions", form)
 	if err != nil {
 		return "", err
 	}
@@ -199,8 +244,8 @@ func (e *StripeEvent) IsPaid() bool {
 		(e.Data.Object.PaymentStatus == "paid" || e.Data.Object.Status == "complete")
 }
 
-func (s *StripeService) postJSON(path string, body []byte) (*http.Response, error) {
-	req, err := http.NewRequest("POST", stripeAPIBase+path, bytes.NewReader(body))
+func (s *StripeService) postForm(path string, form url.Values) (*http.Response, error) {
+	req, err := http.NewRequest("POST", stripeAPIBase+path, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, err
 	}

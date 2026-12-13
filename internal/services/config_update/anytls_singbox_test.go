@@ -165,11 +165,11 @@ func TestSingBoxPayloadWithAnyTLSPassesRealKernel(t *testing.T) {
 	nodes := []*ProxyNode{
 		mkSS("ss-1"),
 		{Name: "vless-1", Type: "vless", Server: "1.1.1.1", Port: 443, UUID: "11111111-2222-3333-4444-555555555555", TLS: true,
-			Options: map[string]any{"sni": "某站点"}},
+			Options: map[string]any{"sni": "example.com"}},
 		{Name: "anytls-1", Type: "anytls", Server: "2.2.2.2", Port: 443, Password: "pw1", TLS: true,
-			Options: map[string]any{"sni": "某站点", "skip-cert-verify": true}},
+			Options: map[string]any{"sni": "example.com", "skip-cert-verify": true}},
 		{Name: "anytls-2", Type: "anytls", Server: "3.3.3.3", Port: 8443, Password: "pw2", TLS: true,
-			Options: map[string]any{"sni": "某站点", "alpn": []string{"http/1.1"}, "client-fingerprint": "chrome"}},
+			Options: map[string]any{"sni": "example.com", "alpn": []string{"http/1.1"}, "client-fingerprint": "chrome"}},
 	}
 	payload := svc.generateSingBoxConfig(nodes)
 	if !strings.Contains(payload, `"type": "anytls"`) {
@@ -196,7 +196,7 @@ func TestSingBoxPayloadWithAnyTLSFailsOnPre112Kernel(t *testing.T) {
 	svc := &ConfigUpdateService{}
 	payload := svc.generateSingBoxConfig([]*ProxyNode{
 		{Name: "anytls-1", Type: "anytls", Server: "2.2.2.2", Port: 443, Password: "pw1", TLS: true,
-			Options: map[string]any{"sni": "某站点"}},
+			Options: map[string]any{"sni": "example.com"}},
 	})
 	code, out := singBoxCheck(t, old, payload)
 	t.Logf("旧内核 %s check => exit=%d %s", old, code, strings.TrimSpace(out))

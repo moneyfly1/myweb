@@ -12,19 +12,14 @@ import (
 
 	"cboard-go/internal/core/database"
 	"cboard-go/internal/models"
+	"cboard-go/internal/services/ghrelease"
 	"cboard-go/internal/utils"
 
 	"github.com/gin-gonic/gin"
 )
 
-// 国内 GitHub 加速镜像（2026-08 实测可用；用于下载解析与同步下载）
-var defaultDownloadProxyPrefixes = []string{
-	"https://ghfast.top/{url}",
-	"https://gh-proxy.com/{url}",
-	"https://gh.llkk.cc/{url}",
-	"https://gh.ddlc.top/{url}",
-	"{url}",
-}
+// 国内 GitHub 加速镜像：统一使用 ghrelease.DefaultProxyPrefixes()（唯一来源）
+var defaultDownloadProxyPrefixes = ghrelease.DefaultProxyPrefixes()
 
 func ResolveDownload(c *gin.Context) {
 	target := strings.TrimSpace(c.Query("target"))

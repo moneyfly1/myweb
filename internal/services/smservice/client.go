@@ -130,16 +130,6 @@ func (c *Client) call(action string, params map[string]string) (string, error) {
 }
 
 // GetBalance 账户余额（美元）。
-func (c *Client) GetBalance() (float64, error) {
-	text, err := c.call("getBalance", nil)
-	if err != nil {
-		return 0, err
-	}
-	if !strings.HasPrefix(text, "ACCESS_BALANCE:") {
-		return 0, fmt.Errorf("余额查询失败：%s", text)
-	}
-	return strconv.ParseFloat(strings.TrimPrefix(text, "ACCESS_BALANCE:"), 64)
-}
 
 // GetCountries 国家列表：countryID → 名称（返回原始 map）。
 func (c *Client) GetCountries() (map[string]map[string]interface{}, error) {
@@ -328,10 +318,10 @@ func (c *Client) Prolong(activationID string, durationHours int) (string, error)
 
 // RentNumberResult 租号结果（平台 getRentNumber 返回 JSON）。
 type RentNumberResult struct {
-	ActivationID  string  `json:"activationId"`
-	PhoneNumber   string  `json:"phoneNumber"`
+	ActivationID   string  `json:"activationId"`
+	PhoneNumber    string  `json:"phoneNumber"`
 	ActivationCost float64 `json:"activationCost"`
-	EndTime       string  `json:"activationEndTime"`
+	EndTime        string  `json:"activationEndTime"`
 }
 
 // GetRentNumber 购买租号号码（durationHours：24/72/168/336/720/1440/2160/4320）。

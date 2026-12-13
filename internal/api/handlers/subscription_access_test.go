@@ -140,7 +140,7 @@ func TestNonClientUserAgentsBlocked(t *testing.T) {
 		"DingTalkBot-LinkService/1.0 (+https://open-doc.dingtalk.com)",
 		"TelegramBot (like TwitterBot)",
 		"Mobile/15E148 wxwork/5.0.6 MicroMessenger/7.0.1",
-		"https://某站点/api/v1/subscriptions/clash/abc", // UA 就是订阅链接（含 clash 字样也要拦）
+		"https://example.com/api/v1/subscriptions/clash/abc", // UA 就是订阅链接（含 clash 字样也要拦）
 		"vmess://YXV0bzpmMmU2",
 		"",
 	}

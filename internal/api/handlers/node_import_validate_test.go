@@ -89,14 +89,14 @@ func TestImportNodeLinksAppliesLayerOneGate(t *testing.T) {
 
 	links := []string{
 		// 合法
-		"trojan://pw@某站点:443#合规节点",
-		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:pw")) + "@某站点:8388#合规ss",
+		"trojan://pw@example.com:443#合规节点",
+		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:pw")) + "@example.com:8388#合规ss",
 		// 非法：2022 密钥非 base64（手工导入最典型的错填）
-		"ss://" + base64.StdEncoding.EncodeToString([]byte("2022-blake3-aes-256-gcm:not-base64!!")) + "@某站点:8388#坏密钥",
+		"ss://" + base64.StdEncoding.EncodeToString([]byte("2022-blake3-aes-256-gcm:not-base64!!")) + "@example.com:8388#坏密钥",
 		// 非法：naive（内核不支持）
-		"naive://user:pw@某站点:443#naive节点",
+		"naive://user:pw@example.com:443#naive节点",
 		// 非法：ss 缺端口
-		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:pw")) + "@某站点#缺端口",
+		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:pw")) + "@example.com#缺端口",
 	}
 	imp, skp, fail, failReasons, rejects := importNodeLinks(db, links)
 
@@ -153,8 +153,8 @@ func TestImportNodeLinksAppliesLayerOneGate(t *testing.T) {
 func TestProcessAndImportLinksAppliesLayerOneGate(t *testing.T) {
 	db := setupImportValidateDB(t)
 	links := []string{
-		"trojan://pw@某站点:443#good",
-		"naive://user:pw@某站点:443#naive节点",
+		"trojan://pw@example.com:443#good",
+		"naive://user:pw@example.com:443#naive节点",
 	}
 	got, rejects := processAndImportLinks(db, links)
 	if got != 1 {

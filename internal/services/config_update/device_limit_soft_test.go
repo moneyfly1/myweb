@@ -76,7 +76,7 @@ func TestDeviceOverLimitSoftModeKeepsNodesUsable(t *testing.T) {
 
 	mfUA := "MoneyFly/2.2.24 (Windows NT 10.0; Win64; x64)"
 	dm := device.NewDeviceManager()
-	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "10.0.0.1", "clash",
+	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "203.0.113.1", "clash",
 		map[string]string{"X-MF-Device-Id": "dev-A"}); err != nil {
 		t.Fatalf("记录设备失败: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestDeviceOverLimitSoftModeKeepsNodesUsable(t *testing.T) {
 	svc := &ConfigUpdateService{db: db}
 	svc.refreshSystemConfig() // 真实生成路径都会先加载配置（软限制开关来源于此）
 	// 第二台设备（不同 ID）→ 状态为超限，但节点必须仍可用
-	ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "10.0.0.2", mfUA,
+	ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "203.0.113.2", mfUA,
 		map[string]string{"X-MF-Device-Id": "dev-B"})
 	if ctx.Status != StatusDeviceOverLimit {
 		t.Fatalf("第二台设备应判超限，实际 %v", ctx.Status)
@@ -124,7 +124,7 @@ func TestDeviceOverLimitHardModeIsDefault(t *testing.T) {
 
 	mfUA := "MoneyFly/2.2.24 (Windows NT 10.0; Win64; x64)"
 	dm := device.NewDeviceManager()
-	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "10.0.0.1", "clash",
+	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, mfUA, "203.0.113.1", "clash",
 		map[string]string{"X-MF-Device-Id": "dev-A"}); err != nil {
 		t.Fatalf("记录设备失败: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestDeviceOverLimitHardModeIsDefault(t *testing.T) {
 	if svc.isDeviceLimitSoft() {
 		t.Fatalf("默认应为硬限制")
 	}
-	ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "10.0.0.2", mfUA,
+	ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "203.0.113.2", mfUA,
 		map[string]string{"X-MF-Device-Id": "dev-B"})
 	if ctx.Status != StatusDeviceOverLimit {
 		t.Fatalf("第二台设备应判超限，实际 %v", ctx.Status)
@@ -156,12 +156,12 @@ func TestThirdPartyOverLimitStillGetsErrorNode(t *testing.T) {
 
 	// 先用第三方客户端（无 X-MF-Device-Id）占掉唯一名额
 	dm := device.NewDeviceManager()
-	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, "ClashforWindows/0.20.39", "10.0.0.1", "clash", nil); err != nil {
+	if _, err := dm.RecordDeviceAccessWithHeaders(sub.ID, user.ID, "ClashforWindows/0.20.39", "203.0.113.1", "clash", nil); err != nil {
 		t.Fatalf("记录设备失败: %v", err)
 	}
 
 	svc := &ConfigUpdateService{db: db}
-	ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "10.0.0.9", "Shadowrocket/2.2.17")
+	ctx := svc.GetSubscriptionContext(sub.SubscriptionURL, "203.0.113.9", "Shadowrocket/2.2.17")
 	if ctx.Status != StatusDeviceOverLimit {
 		t.Fatalf("第三方新设备应判超限，实际 %v", ctx.Status)
 	}

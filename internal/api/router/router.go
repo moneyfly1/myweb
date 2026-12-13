@@ -58,6 +58,8 @@ func SetupRouter() *gin.Engine {
 
 	// GitHub 仓库同步的节点文件公开访问（维护模式下仍可用）
 	r.GET("/repo-sync/*filepath", handlers.ServeRepoSyncFile)
+	// 规则集（Clash rule-providers 引用）：广告拦截等大列表按天拉取，不内联进订阅
+	r.GET("/rules/*filepath", handlers.ServeRuleSet)
 
 	r.GET("/health", func(c *gin.Context) {
 		utils.SuccessResponse(c, http.StatusOK, "", gin.H{
@@ -355,6 +357,7 @@ func SetupRouter() *gin.Engine {
 
 		api.GET("/software-config", handlers.GetSoftwareConfig)
 		api.GET("/software/versions", handlers.GetSoftwareVersions)
+		api.GET("/software/min-version", handlers.GetMinClientVersion)
 		// 自研客户端更新检查用：由服务器代查 GitHub（App 在国内直连 api.github.com 常失败，镜像又不代理 API）
 		api.GET("/software/latest", handlers.SoftwareLatest)
 		api.GET("/download/resolve", handlers.ResolveDownload)

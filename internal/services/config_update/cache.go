@@ -60,12 +60,6 @@ func (cs *CacheService) SystemNodesGeneration() int64 {
 
 // SetSystemNodesCache 设置系统节点缓存（写回时再取代际，仍比不校验强，但存在窗口；
 // 想彻底避免陈旧回填请用 SetSystemNodesCacheIfUnchanged）
-func (cs *CacheService) SetSystemNodesCache(nodes []*ProxyNode) error {
-	if !cache.IsRedisEnabled() {
-		return nil
-	}
-	return cs.SetSystemNodesCacheIfUnchanged(nodes, cache.Generation(systemNodesCacheKey))
-}
 
 // SetSystemNodesCacheIfUnchanged 仅当代际未变时写入（代际应在查库前取得）
 func (cs *CacheService) SetSystemNodesCacheIfUnchanged(nodes []*ProxyNode, generation int64) error {
@@ -146,10 +140,6 @@ func (cs *CacheService) SubscriptionConfigGeneration(subscriptionURL, format str
 }
 
 // SetSubscriptionConfigCache 设置订阅配置缓存（智能TTL；代际现取，见上）
-func (cs *CacheService) SetSubscriptionConfigCache(subscriptionURL, format, config string, ttl time.Duration) error {
-	return cs.SetSubscriptionConfigCacheIfUnchanged(subscriptionURL, format, config, ttl,
-		cache.SubscriptionConfigGeneration(subscriptionURL, format))
-}
 
 // SetSubscriptionConfigCacheIfUnchanged 代际未变才写入（防"清缓存后的旧配置被重新写回"）
 func (cs *CacheService) SetSubscriptionConfigCacheIfUnchanged(subscriptionURL, format, config string, ttl time.Duration, generation int64) error {

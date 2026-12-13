@@ -519,32 +519,31 @@ func ImportCustomNodeSubscription(c *gin.Context) {
 	// replace=true：全范围匹配更新（更换订阅地址场景，匹配所有订阅来源节点的同名/同地址节点）；
 	// replace=false：仅更新该订阅 URL 下的节点（同一订阅内容更新，如端口/配置变化）。
 	if req.Mode == "update" {
-		added, updated, kept, errs := updateCustomNodeSubscription(db, urlStr, req.Replace)
-		if len(errs) > 0 && added == 0 && updated == 0 && kept == 0 {
+		added, updated, removed, errs := updateCustomNodeSubscription(db, urlStr, req.Replace)
+		if len(errs) > 0 && added == 0 && updated == 0 && removed == 0 {
 			utils.ErrorResponse(c, http.StatusInternalServerError, "更新订阅失败", fmt.Errorf("%s", errs[0]))
 			return
 		}
 		clearNodeCaches()
 		utils.CreateAuditLogSimple(c, "update_custom_node_subscription", "custom_node", 0,
-			fmt.Sprintf("管理员操作: 更新订阅 %s 新增 %d 更新 %d 保留 %d", urlStr, added, updated, kept))
+			fmt.Sprintf("管理员操作: 更新订阅 %s 新增 %d 更新 %d 删除失效 %d", urlStr, added, updated, removed))
 		msg := fmt.Sprintf("订阅更新完成：新增 %d 个节点", added)
 		if updated > 0 {
 			msg += fmt.Sprintf("，更新 %d 个已有节点（分配保持不变）", updated)
 		}
-		if kept > 0 {
-			msg += fmt.Sprintf("，保留 %d 个订阅中已消失的节点（为避免影响已分配用户，未删除）", kept)
+		if removed > 0 {
+			msg += fmt.Sprintf("，删除 %d 个订阅中已消失的节点（并已把原分配用户转移到新节点）", removed)
 		}
 		if len(errs) > 0 {
-			msg += fmt.Sprintf("（%d 个解析失败）", len(errs))
+			msg += fmt.Sprintf("（%d 个失败）", len(errs))
 		}
 		utils.SuccessResponse(c, http.StatusOK, msg, gin.H{
 			"imported":    added,
 			"updated":     updated,
-			"removed":     0,
-			"kept":        kept,
+			"removed":     removed,
 			"error_count": len(errs),
 			"errors":      errs,
-			"total":       added + updated + kept,
+			"total":       added + updated,
 			"message":     msg,
 		})
 		return
@@ -854,7 +853,7 @@ func customNodeIdentityKeyFromConfig(configJSON string) string {
 // replaceAll=true 时：匹配范围扩大到「全部 subscription 来源」节点（更换订阅地址场景：
 // 新地址的节点会更新旧地址下同名的节点，旧地址独有的节点保留）；
 // replaceAll=false 时：仅匹配「source_url = urlStr」的节点（同一订阅内容更新）。
-func updateCustomNodeSubscription(db *gorm.DB, urlStr string, replaceAll bool) (added, updated, kept int, errs []string) {
+func updateCustomNodeSubscription(db *gorm.DB, urlStr string, replaceAll bool) (added, updated, removed int, errs []string) {
 	svc := config_update.NewConfigUpdateService()
 	nodes, err := svc.FetchNodesFromURLs([]string{urlStr})
 	if err != nil {
@@ -893,14 +892,74 @@ func updateCustomNodeSubscription(db *gorm.DB, urlStr string, replaceAll bool) (
 		updated++
 	}
 
+	// 用户新需求：订阅中已消失的节点要真正删除（DB 节点 + 用户分配），
+	// 并把原来分配了这些节点的用户，自动分配到本次订阅新增出来的节点上，
+	// 保证「更新后原来分配的用户都能用上订阅里的节点」。
+	if len(merge.removedNodes) > 0 {
+		removedIDs := make([]uint, 0, len(merge.removedNodes))
+		for _, n := range merge.removedNodes {
+			// 安全过滤：只删除「本订阅来源」的节点。
+			// legacy（source 为空）只是参与重复匹配的候选，不能因为"不在本订阅里"就被删；
+			// 自建/手动/其他订阅节点同理。
+			if n.Source != "subscription" {
+				continue
+			}
+			if !replaceAll && n.SourceURL != urlStr {
+				continue
+			}
+			removedIDs = append(removedIDs, n.ID)
+		}
+		if len(removedIDs) == 0 {
+			merge.kept = 0
+		}
+		// 记录受影响用户（分配过即将消失节点的用户）
+		var assignments []models.UserCustomNode
+		if err := db.Where("custom_node_id IN ?", removedIDs).Find(&assignments).Error; err == nil && len(assignments) > 0 {
+			affectedUsers := make(map[uint]bool)
+			for _, a := range assignments {
+				affectedUsers[a.UserID] = true
+			}
+			// 删除用户分配
+			if err := db.Where("custom_node_id IN ?", removedIDs).Delete(&models.UserCustomNode{}).Error; err != nil {
+				errs = append(errs, fmt.Sprintf("删除失效节点分配失败: %s", err.Error()))
+			}
+			// 删除消失节点
+			if err := db.Where("id IN ?", removedIDs).Delete(&models.CustomNode{}).Error; err != nil {
+				errs = append(errs, fmt.Sprintf("删除失效节点失败: %s", err.Error()))
+			}
+			removed = len(removedIDs)
+			// 把受影响用户分配到新增节点（每新增一个节点，就给这些用户建立分配）
+			if len(merge.newNodes) > 0 {
+				assigns := make([]models.UserCustomNode, 0, len(affectedUsers)*len(merge.newNodes))
+				for uid := range affectedUsers {
+					for _, n := range merge.newNodes {
+						assigns = append(assigns, models.UserCustomNode{UserID: uid, CustomNodeID: n.ID})
+					}
+				}
+				if len(assigns) > 0 {
+					if err := db.CreateInBatches(&assigns, 100).Error; err != nil {
+						errs = append(errs, fmt.Sprintf("为受影响用户分配新节点失败: %s", err.Error()))
+					}
+				}
+			}
+		} else {
+			// 无用户分配，直接删除
+			if err := db.Where("id IN ?", removedIDs).Delete(&models.CustomNode{}).Error; err != nil {
+				errs = append(errs, fmt.Sprintf("删除失效节点失败: %s", err.Error()))
+			} else {
+				removed = len(removedIDs)
+			}
+		}
+	}
+
 	if len(merge.newNodes) > 0 {
 		if err := db.CreateInBatches(merge.newNodes, 100).Error; err != nil {
 			errs = append(errs, fmt.Sprintf("批量写入节点失败: %s", err.Error()))
-			return added, updated, merge.kept, errs
+			return added, updated, removed, errs
 		}
 		added = len(merge.newNodes)
 	}
-	return added, updated, merge.kept, errs
+	return added, updated, removed, errs
 }
 
 // loadCustomNodeMatchCandidates 加载参与「订阅更新」匹配的旧节点。
@@ -972,7 +1031,9 @@ type customNodeMergeResult struct {
 	newNodes []models.CustomNode
 	updates  []customNodeUpdate
 	kept     int
-	errs     []string
+	// removedNodes：订阅中已消失的旧节点（本次要删除并转移用户分配）
+	removedNodes []models.CustomNode
+	errs         []string
 }
 
 // mergeCustomNodesFromLinks 把订阅解析出的链接合并进已有专线节点（纯函数，便于测试）：
@@ -1052,6 +1113,7 @@ func mergeCustomNodesFromLinks(oldNodes []models.CustomNode, links []string, url
 		if !mi.consumed {
 			mi.consumed = true
 			res.kept++
+			res.removedNodes = append(res.removedNodes, *mi.node)
 		}
 	}
 	// byIdentity 中未覆盖的（byName 与 byIdentity 可能指向同一节点，需去重）
@@ -1059,6 +1121,7 @@ func mergeCustomNodesFromLinks(oldNodes []models.CustomNode, links []string, url
 		if !mi.consumed {
 			mi.consumed = true
 			res.kept++
+			res.removedNodes = append(res.removedNodes, *mi.node)
 		}
 	}
 

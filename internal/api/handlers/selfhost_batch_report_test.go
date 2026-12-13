@@ -56,8 +56,8 @@ func TestBatchReportOverwritesPendingPlaceholder(t *testing.T) {
 	}
 
 	// 构造两条回传链接：主节点（vless-ws）+ 子节点（vless-tcp-tls）
-	mainLink := "vless://11111111-1111-1111-1111-111111111111@某站点:443?security=tls&type=ws&path=%2Fws&sni=某站点#main"
-	subLink := "vless://22222222-2222-2222-2222-222222222222@某站点:2056?security=tls&type=tcp&flow=xtls-rprx-vision&sni=某站点#sub"
+	mainLink := "vless://11111111-1111-1111-1111-111111111111@example.com:443?security=tls&type=ws&path=%2Fws&sni=example.com#main"
+	subLink := "vless://22222222-2222-2222-2222-222222222222@example.com:2056?security=tls&type=tcp&flow=xtls-rprx-vision&sni=example.com#sub"
 	body, _ := json.Marshal(map[string]interface{}{
 		"install_id": "inst-1",
 		"token":      main.InstallToken,

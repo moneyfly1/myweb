@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"cboard-go/internal/core/database"
@@ -689,4 +691,62 @@ func CloseTicket(c *gin.Context) {
 
 	utils.CreateAuditLogSimple(c, "close_ticket", "ticket", ticket.ID, fmt.Sprintf("关闭工单: %s", ticket.Title))
 	utils.SuccessResponse(c, http.StatusOK, "工单已关闭", ticket)
+}
+
+// GetTicketEmailLogs GET /api/v1/tickets/admin/email-logs
+// 管理端查看「工单回复邮件」的发送状态，方便排查客户没收到邮件的原因。
+func GetTicketEmailLogs(c *gin.Context) {
+	db := database.GetDB()
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	size, _ := strconv.Atoi(c.DefaultQuery("size", "20"))
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 100 {
+		size = 20
+	}
+	status := strings.TrimSpace(c.Query("status"))
+	q := strings.TrimSpace(c.Query("q"))
+
+	query := db.Model(&models.EmailQueue{}).Where("email_type = ?", "ticket_reply")
+	if status != "" {
+		query = query.Where("status = ?", status)
+	}
+	if q != "" {
+		like := "%" + q + "%"
+		query = query.Where("to_email LIKE ? OR subject LIKE ?", like, like)
+	}
+	var total int64
+	query.Count(&total)
+
+	var list []models.EmailQueue
+	if err := query.Order("id DESC").Limit(size).Offset((page - 1) * size).Find(&list).Error; err != nil {
+		utils.ErrorResponse(c, 500, "查询失败", err)
+		return
+	}
+	items := make([]gin.H, 0, len(list))
+	for _, e := range list {
+		items = append(items, gin.H{
+			"id":            e.ID,
+			"to_email":      e.ToEmail,
+			"subject":       e.Subject,
+			"status":        e.Status,
+			"retry_count":   e.RetryCount,
+			"max_retries":   e.MaxRetries,
+			"error_message": e.ErrorMessage.String,
+			"sent_at":       utils.FormatNullTimeBeijing(e.SentAt),
+			"created_at":    utils.FormatBeijingTime(e.CreatedAt),
+		})
+	}
+
+	// 统计
+	var sent, pending, failed int64
+	db.Model(&models.EmailQueue{}).Where("email_type = ? AND status = ?", "ticket_reply", "sent").Count(&sent)
+	db.Model(&models.EmailQueue{}).Where("email_type = ? AND status = ?", "ticket_reply", "pending").Count(&pending)
+	db.Model(&models.EmailQueue{}).Where("email_type = ? AND status = ?", "ticket_reply", "failed").Count(&failed)
+
+	utils.SuccessResponse(c, 200, "", gin.H{
+		"total": total, "page": page, "size": size, "items": items,
+		"stats": gin.H{"sent": sent, "pending": pending, "failed": failed},
+	})
 }

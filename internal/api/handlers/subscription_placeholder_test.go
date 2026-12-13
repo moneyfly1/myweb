@@ -67,7 +67,7 @@ func lastSegment(path string) string {
 
 // Clash 占位配置必须是能被 mihomo 加载的 YAML，且节点不可用
 func TestPlaceholderClashConfigIsValidYAML(t *testing.T) {
-	raw := GeneratePlaceholderClashConfig("https://某站点", "该订阅地址已失效（订阅地址被重置），请到官网复制新地址")
+	raw := GeneratePlaceholderClashConfig("https://example.com", "该订阅地址已失效（订阅地址被重置），请到官网复制新地址")
 
 	var cfg map[string]interface{}
 	if err := yaml.Unmarshal([]byte(raw), &cfg); err != nil {
@@ -101,7 +101,7 @@ func TestPlaceholderClashConfigIsValidYAML(t *testing.T) {
 
 // 通用订阅占位：base64 解码后是若干 vmess:// 链接，且地址不可解析
 func TestPlaceholderBase64ConfigDecodable(t *testing.T) {
-	raw := GeneratePlaceholderBase64Config("某站点", "订阅已过期，请续费")
+	raw := GeneratePlaceholderBase64Config("example.com", "订阅已过期，请续费")
 
 	decoded, err := base64.StdEncoding.DecodeString(raw)
 	if err != nil {
@@ -134,7 +134,7 @@ func TestPlaceholderBase64ConfigDecodable(t *testing.T) {
 
 // sing-box 占位：outbounds 可解析
 func TestPlaceholderSingboxConfigParseable(t *testing.T) {
-	raw := GeneratePlaceholderSingboxConfig("某站点", "订阅已失效")
+	raw := GeneratePlaceholderSingboxConfig("example.com", "订阅已失效")
 	var cfg struct {
 		Outbounds []map[string]interface{} `json:"outbounds"`
 	}

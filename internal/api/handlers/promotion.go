@@ -267,8 +267,8 @@ func ParticipatePromotion(c *gin.Context) {
 			oldBalance := updatedUser.Balance - promotion.DiscountValue
 			userID := user.ID
 			ipAddress := utils.GetRealClientIP(c)
-			if err := utils.CreateBalanceLog(
-				user.ID,
+			if err := utils.CreateBalanceLogWithDB(
+				tx, user.ID,
 				"promotion",
 				promotion.DiscountValue,
 				oldBalance,

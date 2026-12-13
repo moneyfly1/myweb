@@ -70,11 +70,14 @@ func (r Release) FindAsset(patterns []*regexp.Regexp) (*Asset, error) {
 	return nil, fmt.Errorf("未找到匹配的安装包（版本 %s）", r.Version())
 }
 
-// DefaultProxyPrefixes 与后端 download.go 一致的默认前缀
+// DefaultProxyPrefixes 全站唯一的 GitHub 加速镜像默认清单。
+// 之前 handlers/download.go 与这里各有一份且内容不同，统一到这里避免两边漂移。
 func DefaultProxyPrefixes() []string {
 	return []string{
-		"https://ghproxy.com/{url}",
-		"https://ghproxy.net/{url}",
+		"https://ghfast.top/{url}",
+		"https://gh-proxy.com/{url}",
+		"https://gh.llkk.cc/{url}",
+		"https://gh.ddlc.top/{url}",
 		"{url}",
 	}
 }

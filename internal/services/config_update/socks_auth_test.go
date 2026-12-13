@@ -47,7 +47,7 @@ func TestNodeToMapSocksCredentials(t *testing.T) {
 
 	// 存量形态的真实结构（UUID 位存的是 base64(user:pass)），值为演示数据
 	var p ProxyNode
-	raw := `{"Name":"example-node-0004","Type":"socks","Server":"某站点","Port":8001,"UUID":"ZGVtby11c2VyOmRlbW8tcGFzcw==","UDP":true}`
+	raw := `{"Name":"example-node-0004","Type":"socks","Server":"example.com","Port":8001,"UUID":"ZGVtby11c2VyOmRlbW8tcGFzcw==","UDP":true}`
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
 		t.Fatalf("解析配置失败: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestClashConfigContainsSocksCredentials(t *testing.T) {
 
 	socks := &ProxyNode{
 		Name: "example-node-0004", Type: "socks",
-		Server: "某站点", Port: 8001,
+		Server: "example.com", Port: 8001,
 		UUID: "ZGVtby11c2VyOmRlbW8tcGFzcw==", UDP: true,
 	}
 	ctx := &SubscriptionContext{

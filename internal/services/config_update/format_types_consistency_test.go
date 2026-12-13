@@ -139,7 +139,7 @@ func TestHysteria2NotFilteredFromSingBoxOrSurge(t *testing.T) {
 	nodes := []*ProxyNode{
 		mkSS("好节点-ss"),
 		{Name: "hy2节点", Type: "hysteria2", Server: "5.5.5.5", Port: 443,
-			Password: "authpw", TLS: true, Options: map[string]any{"sni": "某站点", "skip-cert-verify": false}},
+			Password: "authpw", TLS: true, Options: map[string]any{"sni": "example.com", "skip-cert-verify": false}},
 	}
 	all := svc.addInfoNodes(nodes, ctx)
 

@@ -99,7 +99,7 @@ func kernelBinForAcceptance(t *testing.T) string {
 	t.Helper()
 	for _, p := range []string{
 		filepath.Join("..", "..", "..", "bin", "mihomo"),
-		"/www/wwwroot/某站点/bin/mihomo",
+		"/www/wwwroot/example.com/bin/mihomo",
 	} {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			abs, _ := filepath.Abs(p)

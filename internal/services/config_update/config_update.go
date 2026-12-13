@@ -1424,8 +1424,12 @@ func (s *ConfigUpdateService) GetSubscriptionContext(token, clientIP, userAgent 
 	// 设置了专线到期时间且未过期 或 开启了不限制设备 → 跳过设备数量限制
 	if !specialActive && !user.SpecialNodeUnlimitedDevices {
 		// 用在线设备数判定「设备超限」：换网络产生的历史行不该把用户挡在门外
-		devices, _ := device.CountOnlineDevices(s.db, sub.ID)
-		ctx.CurrentDevices, ctx.DeviceLimit = int(devices), sub.DeviceLimit
+		// 超限判定用「在线设备数」（换网络产生的历史行不该把用户挡在门外）；
+		// 但下发给用户看的「设备: x/y」要用**已绑定设备总数**，否则老设备不在线时
+		// 用户会看到 x 比实际少（如已有 2 台离线 + 1 台新设备，显示 1/5 而不是 3/5）。
+		onlineDevices, _ := device.CountOnlineDevices(s.db, sub.ID)
+		activeDevices, _ := device.CountActiveDevices(s.db, sub.ID)
+		ctx.CurrentDevices, ctx.DeviceLimit = int(activeDevices), sub.DeviceLimit
 
 		// 设备数上限 0 = **拒绝**（不是"不限制"）：只下发错误节点，
 		// 客户端拿到「设备数量超限」提示，无法连接任何节点。
@@ -1435,7 +1439,7 @@ func (s *ConfigUpdateService) GetSubscriptionContext(token, clientIP, userAgent 
 			return ctx
 		}
 
-		if sub.DeviceLimit > 0 && ctx.CurrentDevices >= sub.DeviceLimit {
+		if sub.DeviceLimit > 0 && int(onlineDevices) >= sub.DeviceLimit {
 			// 用带请求头的查找：客户端上报了稳定设备 ID（X-MF-Device-Id）时按 ID 判断，
 			// 否则退化为 UA/指纹（与原行为一致）。
 			//
@@ -1751,14 +1755,9 @@ func (s *ConfigUpdateService) generateClashYAML(proxies []*ProxyNode, ctx *Subsc
 		}
 	}
 
-	subName := "订阅异常"
-	if ctx.Status == StatusNormal {
-		exp := "无限期"
-		if !ctx.Subscription.ExpireTime.IsZero() {
-			exp = utils.FormatBeijingDate(ctx.Subscription.ExpireTime)
-		}
-		subName = "到期: " + exp
-	}
+	// 统一用 GenerateSubscriptionName（含客户 ID 前缀，如「1761 ｜ 到期: 2027-11-21」），
+	// 避免 Clash YAML 的 name / HTTP 文件名 / 其他格式各自拼一套名称。
+	subName := s.GenerateSubscriptionName(ctx)
 
 	tplPath := filepath.Clean(filepath.Join("uploads", "config", "temp.yaml"))
 	if cfg, err := s.getConfig(); err == nil {
@@ -1892,31 +1891,39 @@ func (s *ConfigUpdateService) updateProxyGroups(groups []interface{}, proxyNames
 }
 
 func (s *ConfigUpdateService) GenerateSubscriptionName(ctx *SubscriptionContext) string {
+	// 订阅名称统一带「客户 ID」前缀，方便在客户端订阅列表里直接定位客户。
+	// 用户后台/管理后台看到的订阅编号就是 subscriptions.id（如 1761）。
+	idPrefix := ""
+	if ctx.Subscription.ID > 0 {
+		idPrefix = fmt.Sprintf("%d ｜ ", ctx.Subscription.ID)
+	}
 	if ctx.Status != StatusNormal {
 		switch ctx.Status {
 		case StatusExpired:
-			return "订阅已过期"
+			return idPrefix + "订阅已过期"
 		case StatusInactive:
-			return "订阅已失效"
+			return idPrefix + "订阅已失效"
 		case StatusAccountAbnormal:
-			return "账户异常"
+			return idPrefix + "账户异常"
 		case StatusDeviceOverLimit:
-			return "设备超限"
+			return idPrefix + "设备超限"
 		case StatusSystemError:
-			return "系统繁忙"
+			return idPrefix + "系统繁忙"
 		default:
-			return "订阅异常"
+			return idPrefix + "订阅异常"
 		}
 	}
 	expireTimeStr := "无限期"
 	if !ctx.Subscription.ExpireTime.IsZero() {
 		expireTimeStr = utils.FormatBeijingDate(ctx.Subscription.ExpireTime)
 	}
-	return fmt.Sprintf("到期: %s", expireTimeStr)
+	return fmt.Sprintf("%s到期: %s", idPrefix, expireTimeStr)
 }
 
 func (s *ConfigUpdateService) generateDefaultClashYAML(proxies []*ProxyNode, proxyNames, realProxyNames []string, subName string) string {
 	var b strings.Builder
+	// 文件头注释：订阅名（含客户ID），方便直接打开配置文件时也能看到归属客户
+	b.WriteString(fmt.Sprintf("# 订阅: %s\n", subName))
 	b.WriteString(fmt.Sprintf("name: %s\nport: 7890\nsocks-port: 7891\nallow-lan: true\nmode: Rule\nlog-level: info\nexternal-controller: 127.0.0.1:9090\n\nproxies:\n", s.escapeYAMLString(subName)))
 
 	for _, p := range proxies {
@@ -1933,7 +1940,12 @@ func (s *ConfigUpdateService) generateDefaultClashYAML(proxies []*ProxyNode, pro
 		b.WriteString(fmt.Sprintf("      - %s\n", s.escapeYAMLString(n)))
 	}
 
-	b.WriteString("\nrules:\n  - DOMAIN-SUFFIX,local,DIRECT\n  - IP-CIDR,127.0.0.0/8,DIRECT\n  - IP-CIDR,172.16.0.0/12,DIRECT\n  - IP-CIDR,192.168.0.0/16,DIRECT\n  - GEOIP,CN,DIRECT\n  - MATCH,🚀 节点选择\n")
+	b.WriteString("\nrules:\n  - DOMAIN-SUFFIX,local,DIRECT\n  - IP-CIDR,127.0.0.0/8,DIRECT\n  - IP-CIDR,172.16.0.0/12,DIRECT\n  - IP-CIDR,192.168.0.0/16,DIRECT\n")
+	// 国外社媒 / AI 网站强制走代理
+	b.WriteString("  - DOMAIN-SUFFIX,google.com,🚀 节点选择\n  - DOMAIN-SUFFIX,googleapis.com,🚀 节点选择\n  - DOMAIN-SUFFIX,gstatic.com,🚀 节点选择\n  - DOMAIN-SUFFIX,youtube.com,🚀 节点选择\n  - DOMAIN-SUFFIX,ytimg.com,🚀 节点选择\n  - DOMAIN-SUFFIX,googlevideo.com,🚀 节点选择\n  - DOMAIN-SUFFIX,facebook.com,🚀 节点选择\n  - DOMAIN-SUFFIX,fbcdn.net,🚀 节点选择\n  - DOMAIN-SUFFIX,instagram.com,🚀 节点选择\n  - DOMAIN-SUFFIX,twitter.com,🚀 节点选择\n  - DOMAIN-SUFFIX,x.com,🚀 节点选择\n  - DOMAIN-SUFFIX,telegram.org,🚀 节点选择\n  - DOMAIN-SUFFIX,t.me,🚀 节点选择\n  - DOMAIN-SUFFIX,whatsapp.com,🚀 节点选择\n  - DOMAIN-SUFFIX,discord.com,🚀 节点选择\n  - DOMAIN-SUFFIX,tiktok.com,🚀 节点选择\n  - DOMAIN-SUFFIX,reddit.com,🚀 节点选择\n  - DOMAIN-SUFFIX,openai.com,🚀 节点选择\n  - DOMAIN-SUFFIX,chatgpt.com,🚀 节点选择\n  - DOMAIN-SUFFIX,anthropic.com,🚀 节点选择\n  - DOMAIN-SUFFIX,claude.ai,🚀 节点选择\n  - DOMAIN-SUFFIX,gemini.google.com,🚀 节点选择\n  - DOMAIN-SUFFIX,copilot.microsoft.com,🚀 节点选择\n  - DOMAIN-SUFFIX,perplexity.ai,🚀 节点选择\n  - DOMAIN-SUFFIX,grok.com,🚀 节点选择\n  - DOMAIN-SUFFIX,x.ai,🚀 节点选择\n")
+	// 中国社媒 / 常用服务直连（优先于 GEOIP）
+	b.WriteString("  - DOMAIN-SUFFIX,weixin.qq.com,DIRECT\n  - DOMAIN-SUFFIX,wechat.com,DIRECT\n  - DOMAIN-SUFFIX,qq.com,DIRECT\n  - DOMAIN-SUFFIX,qpic.cn,DIRECT\n  - DOMAIN-SUFFIX,weibo.com,DIRECT\n  - DOMAIN-SUFFIX,weibo.cn,DIRECT\n  - DOMAIN-SUFFIX,douyin.com,DIRECT\n  - DOMAIN-SUFFIX,iesdouyin.com,DIRECT\n  - DOMAIN-SUFFIX,toutiao.com,DIRECT\n  - DOMAIN-SUFFIX,xiaohongshu.com,DIRECT\n  - DOMAIN-SUFFIX,xhscdn.com,DIRECT\n  - DOMAIN-SUFFIX,bilibili.com,DIRECT\n  - DOMAIN-SUFFIX,bilivideo.com,DIRECT\n  - DOMAIN-SUFFIX,hdslb.com,DIRECT\n  - DOMAIN-SUFFIX,taobao.com,DIRECT\n  - DOMAIN-SUFFIX,tmall.com,DIRECT\n  - DOMAIN-SUFFIX,alicdn.com,DIRECT\n  - DOMAIN-SUFFIX,alipay.com,DIRECT\n  - DOMAIN-SUFFIX,jd.com,DIRECT\n  - DOMAIN-SUFFIX,pinduoduo.com,DIRECT\n  - DOMAIN-SUFFIX,kuaishou.com,DIRECT\n  - DOMAIN-SUFFIX,baidu.com,DIRECT\n  - DOMAIN-SUFFIX,bdstatic.com,DIRECT\n  - DOMAIN-SUFFIX,163.com,DIRECT\n  - DOMAIN-SUFFIX,126.net,DIRECT\n  - DOMAIN-SUFFIX,zhihu.com,DIRECT\n  - DOMAIN-SUFFIX,douban.com,DIRECT\n  - DOMAIN-SUFFIX,youku.com,DIRECT\n  - DOMAIN-SUFFIX,iqiyi.com,DIRECT\n  - DOMAIN-SUFFIX,tencent.com,DIRECT\n  - DOMAIN-SUFFIX,gtimg.com,DIRECT\n  - DOMAIN-SUFFIX,mi.com,DIRECT\n  - DOMAIN-SUFFIX,sohu.com,DIRECT\n  - DOMAIN-SUFFIX,ifeng.com,DIRECT\n  - DOMAIN-SUFFIX,csdn.net,DIRECT\n  - DOMAIN-SUFFIX,meituan.com,DIRECT\n  - DOMAIN-SUFFIX,ctrip.com,DIRECT\n  - DOMAIN-SUFFIX,12306.cn,DIRECT\n  - DOMAIN-SUFFIX,amap.com,DIRECT\n")
+	b.WriteString("  - GEOIP,CN,DIRECT\n  - MATCH,🚀 节点选择\n")
 	return b.String()
 }
 
@@ -2818,6 +2830,14 @@ func (s *ConfigUpdateService) getQueryFromOptions(n *ProxyNode) url.Values {
 			t := strings.TrimSuffix(dn, " mbps")
 			q.Set("downmbps", t)
 			q.Set("mbpsDown", t)
+		}
+		// Hysteria2 的 salamander 混淆参数：采集解析时已保存到 Options，
+		// 生成链接时必须一并回填，否则客户端拿到的是“缺少 obfs”的无效链接（连接超时）。
+		if obfs := optVal[string](n.Options, "obfs"); obfs != "" {
+			q.Set("obfs", obfs)
+		}
+		if obfsPwd := optVal[string](n.Options, "obfs-password"); obfsPwd != "" {
+			q.Set("obfs-password", obfsPwd)
 		}
 	case "tuic":
 		if cc := optVal[string](n.Options, "congestion_control"); cc != "" {

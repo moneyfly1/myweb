@@ -44,7 +44,7 @@ func TestRenderLinksPayloadKeepsInfoNodes(t *testing.T) {
 	svc := &ConfigUpdateService{siteURL: "https://example.com"}
 	ctx := &SubscriptionContext{Status: StatusNormal, DeviceLimit: 3, CurrentDevices: 1}
 
-	real := []*ProxyNode{{Name: "香港 01", Type: "ss", Server: "某站点", Port: 443, Cipher: "aes-128-gcm", Password: "pw"}}
+	real := []*ProxyNode{{Name: "香港 01", Type: "ss", Server: "example.com", Port: 443, Cipher: "aes-128-gcm", Password: "pw"}}
 	nodes := svc.addInfoNodes(real, ctx)
 
 	links := decodeLinksPayload(t, svc.renderLinksPayload(nodes, false))

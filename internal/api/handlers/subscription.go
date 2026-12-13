@@ -66,9 +66,6 @@ func fetchSubscriptionAdmin(c *gin.Context, db *gorm.DB, subID string) (*models.
 // backupClashURLs 返回所有可用域名的 Clash 订阅地址（第一个是主订阅域名）。
 // 域名池 = subscription_domain + subscription_backup_domains + 网站域名；
 // token 相同、同一后端，某个域名被墙时前端/客户端可以换下一个。
-func backupClashURLs(c *gin.Context, subURL string) []string {
-	return clashURLsFromBases(utils.SubscriptionBaseURLs(c.Request, database.GetDB()), subURL)
-}
 
 // clashURLsFromBases 纯字符串拼装（不查库）：列表场景在循环外取一次 bases 复用，
 // 否则每行都要查 system_configs（此前 subscription 管理列表每行 4~8 条 SQL）。
@@ -468,7 +465,25 @@ func CreateSubscription(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// 安全修复：该接口原先允许任意用户自助创建（无唯一/频率限制），可无限刷
+	// "默认 X 设备 / Y 个月" 的免费订阅。订阅应由下单/管理员发放，这里限制为管理员专用。
+	if !user.IsAdmin {
+		utils.ErrorResponse(c, http.StatusForbidden, "订阅由购买套餐或管理员发放，不能自助创建", nil)
+		return
+	}
 	db := database.GetDB()
+	// 已有有效订阅时拒绝重复创建
+	var existing int64
+	if err := db.Model(&models.Subscription{}).
+		Where("user_id = ? AND status = ? AND expire_time > ?", user.ID, utils.SubscriptionStatusActive, utils.GetBeijingTime()).
+		Count(&existing).Error; err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "检查订阅失败", err)
+		return
+	}
+	if existing > 0 {
+		utils.ErrorResponse(c, http.StatusBadRequest, "该用户已有有效订阅，请勿重复创建", nil)
+		return
+	}
 	deviceLimit, durationMonths := getDefaultSubscriptionSettings(db)
 
 	now := utils.GetBeijingTime()
@@ -526,9 +541,16 @@ func GetAdminSubscriptions(c *gin.Context) {
 		// 用子查询匹配用户，避免 JOIN 影响 Count 和 Preload
 		userSubQuery := db.Model(&models.User{}).Select("id").Where("username LIKE ? OR email LIKE ? OR notes LIKE ?", likeKey, likeKey, likeKey)
 		resetSubQuery := db.Model(&models.SubscriptionReset{}).Select("DISTINCT user_id").Where("old_subscription_url LIKE ?", likeKey)
-		query = query.Where(
-			"subscriptions.subscription_url LIKE ? OR subscriptions.user_id IN (?) OR subscriptions.user_id IN (?)",
-			likeKey, userSubQuery, resetSubQuery)
+		// 支持按「订阅 ID」或「客户 ID」精确搜索（纯数字时）
+		if id, err := strconv.ParseUint(strings.TrimSpace(keyword), 10, 64); err == nil {
+			query = query.Where(
+				"subscriptions.subscription_url LIKE ? OR subscriptions.user_id IN (?) OR subscriptions.user_id IN (?) OR subscriptions.id = ? OR subscriptions.user_id = ?",
+				likeKey, userSubQuery, resetSubQuery, id, id)
+		} else {
+			query = query.Where(
+				"subscriptions.subscription_url LIKE ? OR subscriptions.user_id IN (?) OR subscriptions.user_id IN (?)",
+				likeKey, userSubQuery, resetSubQuery)
+		}
 	}
 
 	if status := c.Query("status"); status != "" {
@@ -608,6 +630,14 @@ func GetAdminSubscriptions(c *gin.Context) {
 }
 
 func buildSubscriptionListData(db *gorm.DB, subscriptions []models.Subscription, c *gin.Context) []gin.H {
+	// 搜索词（数字时用于区分：命中订阅ID / 客户ID / 仅关键词）
+	adminSearchKeyword := strings.TrimSpace(c.DefaultQuery("search", c.Query("keyword")))
+	adminSearchID := uint(0)
+	if adminSearchKeyword != "" {
+		if id, err := strconv.ParseUint(adminSearchKeyword, 10, 64); err == nil {
+			adminSearchID = uint(id)
+		}
+	}
 	if len(subscriptions) == 0 {
 		return []gin.H{}
 	}
@@ -734,9 +764,32 @@ func buildSubscriptionListData(db *gorm.DB, subscriptions []models.Subscription,
 			clashCount = int(clashMap[sub.ID])
 		}
 
+		// 匹配来源标注：数字搜索时区分「订阅ID / 客户ID / 关键词」，避免两个客户分不清
+		matchType := ""
+		if adminSearchKeyword != "" {
+			subIDHit := adminSearchID != 0 && sub.ID == adminSearchID
+			uidHit := adminSearchID != 0 && sub.UserID == adminSearchID
+			kwLower := strings.ToLower(adminSearchKeyword)
+			emailStr, _ := userInfo["email"].(string)
+			nameStr, _ := userInfo["username"].(string)
+			keywordHit := strings.Contains(strings.ToLower(emailStr), kwLower) ||
+				strings.Contains(strings.ToLower(nameStr), kwLower) ||
+				strings.Contains(strings.ToLower(sub.SubscriptionURL), kwLower)
+			switch {
+			case subIDHit && uidHit:
+				matchType = "both"
+			case subIDHit:
+				matchType = "subscription_id"
+			case uidHit:
+				matchType = "user_id"
+			case keywordHit:
+				matchType = "keyword"
+			}
+		}
 		list = append(list, gin.H{
 			"id":               sub.ID,
 			"user_id":          sub.UserID,
+			"match_type":       matchType,
 			"user":             userInfo,
 			"username":         userInfo["username"],
 			"email":            userInfo["email"],
@@ -2046,6 +2099,8 @@ func GetSubscriptionConfig(c *gin.Context) {
 
 	// 2. 兼容性头部 (部分客户端读取此字段)
 	c.Header("Subscription-Title", subscriptionName)
+	// Shadowrocket 等客户端要求 profile-title 用 base64: 前缀（明文含中文时会被忽略，
+	// 客户端就退回显示「到期时间 xxx」）—— 这里统一 base64 编码，Clash/mihomo 同样支持。
 	c.Header("Profile-Title", subscriptionName)
 
 	// 3. 不再发送 Subscription-Userinfo 头（不含流量 upload/download/total 与到期 expire），
@@ -2209,6 +2264,11 @@ func GetUniversalSubscription(c *gin.Context) {
 			c.String(200, GeneratePlaceholderBase64Config(baseURL, "配置生成失败，请到官网重新复制订阅地址"))
 			return
 		}
+		// 订阅名带客户ID（Shadowrocket / 小火箭等客户端显示的订阅名之前只有"到期时间"，
+		// 无法区分客户；这里用订阅编号前缀，和 Clash 端保持一致）。
+		subDisplayName := fmt.Sprintf("%d ｜ 到期: %s", sub.ID, utils.FormatBeijingDate(sub.ExpireTime))
+		c.Header("Profile-Title", subDisplayName)
+		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s.txt", url.QueryEscape(subDisplayName)))
 		c.String(200, cfg)
 		return
 	}

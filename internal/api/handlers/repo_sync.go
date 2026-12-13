@@ -21,42 +21,10 @@ func UpdateRepoSyncSettings(c *gin.Context) {
 	updateSettingsCommon(c, repo_sync.Category)
 }
 
-// GetRepoSyncStatus 获取同步状态与本地文件列表。
-//
-// 额外下发 token_state：管理端读配置接口对敏感键一律返回掩码（******），
-// 好坏 Token 长得一样 —— 于是「库里存的是解不开的密文」在界面上完全看不出来，
-// 只能从同步失败里看到 GitHub 的 401。这里显式给出三态，让界面直接提示重填。
+// GetRepoSyncStatus 获取同步状态与本地文件列表
 func GetRepoSyncStatus(c *gin.Context) {
 	svc := repo_sync.NewService()
-	status := svc.GetStatus()
-
-	state := "missing"
-	var saved models.SystemConfig
-	if err := database.GetDB().Where("key = ? AND category = ?", repo_sync.KeyToken, repo_sync.Category).
-		First(&saved).Error; err == nil && strings.TrimSpace(saved.Value) != "" {
-		if _, err := utils.ResolveConfigSecret(saved.Value); err != nil {
-			state = "unusable"
-		} else {
-			state = "ok"
-		}
-	}
-	status["token_state"] = state
-	utils.SuccessResponse(c, http.StatusOK, "", status)
-}
-
-// repoSyncErrText 把同步/连接的失败原因整理成一句能直接给管理员看的话。
-// 太长会撑爆管理端提示框，这里截断到 240 字节（按 rune 截，避免中文被切坏），
-// 完整内容仍在日志里（ErrorResponse 会把 err 写日志）。
-func repoSyncErrText(err error) string {
-	if err == nil {
-		return ""
-	}
-	msg := strings.TrimSpace(err.Error())
-	const limit = 240
-	if len([]rune(msg)) <= limit {
-		return msg
-	}
-	return string([]rune(msg)[:limit]) + "…（详见服务端日志）"
+	utils.SuccessResponse(c, http.StatusOK, "", svc.GetStatus())
 }
 
 // TestRepoSyncConnection 测试 GitHub 连接并列出远程目录文件
@@ -80,11 +48,7 @@ func TestRepoSyncConnection(c *gin.Context) {
 	svc := repo_sync.NewService()
 	files, err := svc.TestConnectionWith(req.Token, req.Owner, req.Repo, req.Path)
 	if err != nil {
-		// 原因必须进 message：ErrorResponse 只把 err 写日志、不回前端，
-		// 管理端此前只能看到一句「连接失败」。而这里最需要传出去的恰恰是
-		// 「Token 无效/已过期，请重新填写」这类可执行结论（原始 GitHub 响应
-		// 只说明 Bad credentials，看不出是 Token 失效还是本机存的 Token 没解密）。
-		utils.ErrorResponse(c, http.StatusBadRequest, "连接失败: "+repoSyncErrText(err), err)
+		utils.ErrorResponse(c, http.StatusBadRequest, "连接失败", err)
 		return
 	}
 
@@ -282,4 +246,33 @@ func formatListingSize(size int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %cB", float64(size)/float64(div), "KMGTPE"[exp])
+}
+
+// ServeRuleSet 公开提供规则集文件（供 Clash rule-providers 引用）。
+//
+// 为什么需要它：广告拦截规则（Anti-AD 等）有 10 万条量级，直接内联进订阅
+// 会让订阅从 ~230KB 涨到 4MB+，移动端每 30~60 分钟拉一次订阅流量吃不消。
+// 改为 rule-providers 引用本接口：配置里只多一行 RULE-SET，内核按 interval
+// 拉取并缓存，订阅体积不变、规则还能保持最新。
+//
+// 只服务 uploads/rules 目录，拒绝隐藏文件与路径穿越。
+func ServeRuleSet(c *gin.Context) {
+	reqPath := strings.TrimPrefix(c.Param("filepath"), "/")
+	base := filepath.Join("uploads", "rules")
+	dirPath, ok := utils.JoinWithinBaseDir(base, filepath.FromSlash(reqPath))
+	if !ok {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	if strings.HasPrefix(filepath.Base(dirPath), ".") {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	info, err := os.Stat(dirPath)
+	if err != nil || info.IsDir() {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	c.Header("Cache-Control", "public, max-age=3600")
+	c.File(dirPath)
 }

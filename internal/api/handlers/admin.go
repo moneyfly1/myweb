@@ -969,7 +969,18 @@ func UpdateUserTheme(c *gin.Context) {
 	if req.Language != "" {
 		user.Language = req.Language
 	}
-	if err := database.GetDB().Save(&user).Error; err != nil {
+	themeUpdates := map[string]interface{}{}
+	if req.Theme != "" {
+		themeUpdates["theme"] = req.Theme
+	}
+	if req.Language != "" {
+		themeUpdates["language"] = req.Language
+	}
+	if len(themeUpdates) == 0 {
+		utils.SuccessResponse(c, http.StatusOK, "主题更新成功", gin.H{"theme": user.Theme, "language": user.Language})
+		return
+	}
+	if err := database.GetDB().Model(&models.User{}).Where("id = ?", user.ID).Updates(themeUpdates).Error; err != nil {
 		utils.ErrorResponse(c, http.StatusInternalServerError, "更新主题失败", err)
 		return
 	}
@@ -1123,6 +1134,23 @@ func GetSoftwareConfig(c *gin.Context) {
 	utils.SuccessResponse(c, http.StatusOK, "", configMap)
 }
 
+
+// GetMinClientVersion 返回「最低支持的客户端版本」。
+// 由系统配置 software.min_client_version 控制（管理员可随时调整，不需要重新发版）；
+// 未配置时返回空串（= 不做强制升级）。
+func GetMinClientVersion(c *gin.Context) {
+	version := ""
+	var cfg models.SystemConfig
+	if err := database.GetDB().
+		Where("category = ? AND key = ?", "software", "min_client_version").
+		First(&cfg).Error; err == nil {
+		version = strings.TrimSpace(cfg.Value)
+	}
+	c.Header("Cache-Control", "public, max-age=300")
+	utils.SuccessResponse(c, http.StatusOK, "", gin.H{
+		"min_version": version,
+	})
+}
 func GetPaymentConfig(c *gin.Context) {
 	db := database.GetDB()
 	query := db.Model(&models.PaymentConfig{})

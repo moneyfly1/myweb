@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"cboard-go/internal/core/database"
 	"cboard-go/internal/models"
+	"cboard-go/internal/utils"
 )
 
 // ============================================================
@@ -31,6 +33,8 @@ type PayPalService struct {
 	returnURL    string
 	accessToken  string
 	tokenExpires time.Time
+	currency     string
+	cnyRate      float64
 }
 
 func NewPayPalService(paymentConfig *models.PaymentConfig) (*PayPalService, error) {
@@ -52,6 +56,8 @@ func NewPayPalService(paymentConfig *models.PaymentConfig) (*PayPalService, erro
 		clientID: clientID,
 		secret:   secret,
 		apiBase:  paypalAPIBase,
+		currency: "USD",
+		cnyRate:  7.2,
 	}
 	if paymentConfig.ReturnURL.Valid {
 		svc.returnURL = strings.TrimSpace(paymentConfig.ReturnURL.String)
@@ -62,8 +68,22 @@ func NewPayPalService(paymentConfig *models.PaymentConfig) (*PayPalService, erro
 			if sandbox, ok := cfg["sandbox"].(bool); ok && sandbox {
 				svc.apiBase = paypalSandboxBase
 			}
+			if cur, ok := cfg["currency"].(string); ok && cur != "" {
+				svc.currency = strings.ToUpper(strings.TrimSpace(cur))
+			}
+			if rate, ok := cfg["cny_usd_rate"].(float64); ok && rate > 0 {
+				svc.cnyRate = rate
+			}
 			if wid, ok := cfg["webhook_id"].(string); ok && wid != "" {
 				svc.webhookID = wid
+			}
+		}
+	}
+	// return_url 未配置时用站点域名兜底（脱敏提交曾留下无法解析的占位域名）
+	if svc.returnURL == "" {
+		if db := database.GetDB(); db != nil {
+			if dom := utils.GetDomainFromDB(db); dom != "" {
+				svc.returnURL = "https://" + dom + "/payment/return"
 			}
 		}
 	}
@@ -141,6 +161,14 @@ func (s *PayPalService) CreatePayment(order *models.Order, amount float64, email
 		return "", fmt.Errorf("订单金额无效")
 	}
 
+	// 订单金额是人民币；PayPal 结算币种默认 USD，必须按汇率换算（否则 ¥100 按 $100 收）
+	settleAmount := amount
+	if s.currency != "" && s.currency != "CNY" {
+		if s.cnyRate <= 0 {
+			s.cnyRate = 7.2
+		}
+		settleAmount = amount / s.cnyRate
+	}
 	reqBody := paypalCreateOrderRequest{
 		Intent: "CAPTURE",
 		PurchaseUnits: []paypalPurchaseUnit{
@@ -148,8 +176,8 @@ func (s *PayPalService) CreatePayment(order *models.Order, amount float64, email
 				ReferenceID: order.OrderNo,
 				Description: "CBoard 订单 " + order.OrderNo,
 				Amount: paypalAmount{
-					CurrencyCode: "USD",
-					Value:        fmt.Sprintf("%.2f", amount),
+					CurrencyCode: s.currency,
+					Value:        fmt.Sprintf("%.2f", settleAmount),
 				},
 			},
 		},
@@ -232,7 +260,10 @@ func (e *PayPalWebhookPayload) ExtractOrderNo() string {
 
 // IsPaid 判断事件是否为支付成功
 func (e *PayPalWebhookPayload) IsPaid() bool {
-	return e.EventType == "PAYMENT.CAPTURE.COMPLETED" || e.EventType == "CHECKOUT.ORDER.APPROVED"
+	// 安全修复：CHECKOUT.ORDER.APPROVED 只代表用户"批准"了订单，钱还没扣
+	// （create 用 intent=CAPTURE，但项目内没有 capture 调用）。若把 APPROVED 当成功，
+	// 用户点一下 approve 就能白嫖订阅。只认真正扣款完成的 CAPTURE.COMPLETED。
+	return e.EventType == "PAYMENT.CAPTURE.COMPLETED"
 }
 
 // VerifyWebhook 验证 PayPal Webhook 签名。

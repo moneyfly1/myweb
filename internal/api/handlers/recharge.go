@@ -334,11 +334,19 @@ func CancelRecharge(c *gin.Context) {
 		return
 	}
 
-	record.Status = "cancelled"
-	if err := db.Save(&record).Error; err != nil {
-		utils.ErrorResponse(c, http.StatusInternalServerError, "取消充值订单失败", err)
+	// 条件更新：只允许 pending → cancelled，避免与支付回调并发时把已入账订单改回 canceled
+	result := db.Model(&models.RechargeRecord{}).
+		Where("id = ? AND user_id = ? AND status = ?", record.ID, user.ID, "pending").
+		Update("status", "cancelled")
+	if result.Error != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "取消充值订单失败", result.Error)
 		return
 	}
+	if result.RowsAffected == 0 {
+		utils.ErrorResponse(c, http.StatusBadRequest, "订单状态已变化，无法取消", nil)
+		return
+	}
+	record.Status = "cancelled"
 	if err := db.Model(&models.PaymentTransaction{}).
 		Where("order_id = ? AND transaction_id = ? AND status = ?", 0, record.OrderNo, "pending").
 		Update("status", "cancelled").Error; err != nil {

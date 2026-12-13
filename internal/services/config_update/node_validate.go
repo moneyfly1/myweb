@@ -329,16 +329,6 @@ func validateServerHost(server string) error {
 }
 
 // decodeSS2022KeyPart 校验 2022-blake3 密钥片段：必须是合法 base64 且解码长度精确匹配
-func decodeSS2022KeyPart(part string, wantLen int) (int, error) {
-	decoded, err := base64.StdEncoding.DecodeString(part)
-	if err != nil {
-		return 0, fmt.Errorf("非法 base64")
-	}
-	if len(decoded) != wantLen {
-		return len(decoded), fmt.Errorf("长度 %d != 要求的 %d", len(decoded), wantLen)
-	}
-	return len(decoded), nil
-}
 
 // ssKeyValid 判断 2022-blake3 密钥是否完全合法
 func ssKeyValid(password string, wantLen int) bool {

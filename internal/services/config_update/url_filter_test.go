@@ -55,7 +55,7 @@ func TestProcessFetchedNodes_PerSourceFilter(t *testing.T) {
 	var s ConfigUpdateService
 	s.parserPool = NewParserPool(2)
 
-	urls := []string{"https://某站点/sub", "https://某站点/sub"}
+	urls := []string{"https://example.com/sub", "https://example.com/sub"}
 	// 源 A：两个节点（广告节点A + 正常节点A）
 	// 源 B：两个节点（广告节点B + 正常节点B）
 	nodes := []map[string]interface{}{
@@ -99,7 +99,7 @@ func TestProcessFetchedNodes_AllFilter(t *testing.T) {
 	var s ConfigUpdateService
 	s.parserPool = NewParserPool(2)
 
-	urls := []string{"https://某站点/sub"}
+	urls := []string{"https://example.com/sub"}
 	nodes := []map[string]interface{}{
 		{"url": "vmess://eyJ2IjoiMiIsInBzIjoi5bm/5ZGK6IqC54K5QSIsImFkZCI6IjEuMi4zLjQiLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0eXBlIjoibm9uZSIsImhvc3QiOiIiLCJwYXRoIjoiLyIsInRscyI6IiJ9", "source_url": urls[0]},
 		{"url": "vmess://eyJ2IjoiMiIsInBzIjoi5q2j5bi46IqC54K5QSIsImFkZCI6IjEuMi4zLjUiLCJwb3J0IjoiNDQzIiwiaWQiOiIxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUiLCJhaWQiOiIwIiwibmV0Ijoid3MiLCJ0eXBlIjoibm9uZSIsImhvc3QiOiIiLCJwYXRoIjoiLyIsInRscyI6IiJ9", "source_url": urls[0]},

@@ -65,6 +65,14 @@ func GetUserSubscriptionXBoardCompat(c *gin.Context) {
 	db := database.GetDB()
 	var subscription models.Subscription
 	if err := db.Where("user_id = ?", user.ID).First(&subscription).Error; err != nil {
+		if !user.IsActive {
+			c.JSON(http.StatusOK, gin.H{
+				"account_disabled": true,
+				"is_active":        false,
+				"status":           "disabled",
+			})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{})
 		return
 	}
@@ -114,6 +122,7 @@ func GetUserSubscriptionXBoardCompat(c *gin.Context) {
 	if !user.IsActive {
 		responseData["status"] = "disabled"
 		responseData["is_active"] = false
+		responseData["account_disabled"] = true
 	}
 
 	c.JSON(http.StatusOK, responseData)

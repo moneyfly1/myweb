@@ -105,16 +105,16 @@ func TestGetRealClientIPSkipsPrivateForwardedIP(t *testing.T) {
 	defer InitTrustedProxies("")
 
 	c := newIPContext("127.0.0.1:40003", map[string]string{
-		"X-Forwarded-For": "192.168.1.5, 8.8.8.8, 10.0.0.1",
+		"X-Forwarded-For": "192.168.1.5, 8.8.8.8, 203.0.113.1",
 	})
 	if got := GetRealClientIP(c); got != "8.8.8.8" {
 		t.Errorf("应跳过内网地址取公网值，实际 %q", got)
 	}
 
 	c = newIPContext("127.0.0.1:40004", map[string]string{
-		"X-Forwarded-For": "192.168.1.5, 10.0.0.1",
+		"X-Forwarded-For": "192.168.1.5, 203.0.113.1",
 	})
-	if got := GetRealClientIP(c); got != "10.0.0.1" {
+	if got := GetRealClientIP(c); got != "203.0.113.1" {
 		t.Errorf("全为内网时应退回最后一个可解析值，实际 %q", got)
 	}
 }

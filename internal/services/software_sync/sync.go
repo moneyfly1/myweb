@@ -27,9 +27,6 @@ type FileEntry struct {
 }
 
 // HasMeta 是否已具备版本信息
-func (e FileEntry) HasMeta() bool {
-	return e.Version != ""
-}
 
 // ReportItem 单目标同步结果
 type ReportItem struct {

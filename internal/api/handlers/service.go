@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
-	"sync"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"cboard-go/internal/middleware"
 	"cboard-go/internal/core/database"
+	"cboard-go/internal/middleware"
 	"cboard-go/internal/models"
 	"cboard-go/internal/services/smservice"
 	"cboard-go/internal/utils"
@@ -402,8 +402,8 @@ func respondServiceCatalog(c *gin.Context, cfg *smservice.Config, items []Servic
 }
 
 type createServiceOrderRequest struct {
-	ServiceCode string `json:"service_code" binding:"required"`
-	CountryID   int    `json:"country_id" binding:"required"`
+	ServiceCode   string `json:"service_code" binding:"required"`
+	CountryID     int    `json:"country_id" binding:"required"`
 	PaymentMethod string `json:"payment_method" binding:"required"`
 }
 
@@ -499,10 +499,10 @@ func CreateServiceOrder(c *gin.Context) {
 		return
 	}
 	tempOrder := &models.Order{
-		OrderNo:       orderNo,
-		UserID:        user.ID,
-		PackageID:     0,
-		Amount:        priceCNY,
+		OrderNo:         orderNo,
+		UserID:          user.ID,
+		PackageID:       0,
+		Amount:          priceCNY,
 		AmountDueOnline: sql.NullFloat64{Float64: priceCNY, Valid: true},
 	}
 	tempOrder.PaymentMethodName = sql.NullString{String: methodName, Valid: methodName != ""}
@@ -515,11 +515,11 @@ func CreateServiceOrder(c *gin.Context) {
 	_ = methodID
 
 	utils.SuccessResponse(c, 200, "订单创建成功", gin.H{
-		"order_no":      orderNo,
-		"price_cny":     priceCNY,
-		"official_usd":  p.Cost,
+		"order_no":       orderNo,
+		"price_cny":      priceCNY,
+		"official_usd":   p.Cost,
 		"payment_method": methodName,
-		"payment_url":   paymentURL,
+		"payment_url":    paymentURL,
 	})
 }
 
@@ -575,26 +575,26 @@ func GetMyServiceOrders(c *gin.Context) {
 
 func serviceOrderView(o *models.ServiceOrder) gin.H {
 	return gin.H{
-		"id":               o.ID,
-		"order_no":         o.OrderNo,
-		"service_code":     o.ServiceCode,
-		"service_name":     o.ServiceName,
-		"country_id":       o.CountryID,
-		"country_name":     o.CountryName,
-		"official_price_usd": o.OfficialPriceUSD,
-		"price_cny":        o.PriceCNY,
-		"payment_method":   o.PaymentMethod.String,
-		"payment_status":   o.PaymentStatus,
-		"status":           o.Status,
-		"phone_number":     o.PhoneNumber.String,
-		"otp":              o.OTP.String,
-		"activation_id":    o.ActivationID.String,
-		"refunded":         o.Refunded,
-		"order_type":       o.OrderType,
+		"id":                  o.ID,
+		"order_no":            o.OrderNo,
+		"service_code":        o.ServiceCode,
+		"service_name":        o.ServiceName,
+		"country_id":          o.CountryID,
+		"country_name":        o.CountryName,
+		"official_price_usd":  o.OfficialPriceUSD,
+		"price_cny":           o.PriceCNY,
+		"payment_method":      o.PaymentMethod.String,
+		"payment_status":      o.PaymentStatus,
+		"status":              o.Status,
+		"phone_number":        o.PhoneNumber.String,
+		"otp":                 o.OTP.String,
+		"activation_id":       o.ActivationID.String,
+		"refunded":            o.Refunded,
+		"order_type":          o.OrderType,
 		"rent_duration_hours": o.RentDurationHours,
-		"rent_end_time":    utils.FormatNullTimeBeijing(o.RentEndTime),
-		"expire_time":      utils.FormatNullTimeBeijing(o.ExpireTime),
-		"created_at":       utils.FormatBeijingTime(o.CreatedAt),
+		"rent_end_time":       utils.FormatNullTimeBeijing(o.RentEndTime),
+		"expire_time":         utils.FormatNullTimeBeijing(o.ExpireTime),
+		"created_at":          utils.FormatBeijingTime(o.CreatedAt),
 	}
 }
 
@@ -694,7 +694,6 @@ func CancelServiceOrder(c *gin.Context) {
 	_ = db.Save(&order).Error
 	utils.SuccessResponse(c, 200, "已取消", nil)
 }
-
 
 // applyServiceOrderPayment 支付回调命中服务订单时的履约：
 // 校验金额 → 调用平台购买号码 → 成功激活；失败则自动退款到用户余额。
@@ -891,10 +890,10 @@ func GetServiceProlongOptions(c *gin.Context) {
 		})
 	}
 	utils.SuccessResponse(c, 200, "", gin.H{
-		"balance":        user.Balance,
-		"phone_number":   order.PhoneNumber.String,
-		"activation_id":  order.ActivationID.String,
-		"items":          items,
+		"balance":       user.Balance,
+		"phone_number":  order.PhoneNumber.String,
+		"activation_id": order.ActivationID.String,
+		"items":         items,
 	})
 }
 
@@ -964,10 +963,17 @@ func ProlongServiceOrder(c *gin.Context) {
 		if u.Balance < priceCNY {
 			return fmt.Errorf("余额不足")
 		}
-		newBalance = u.Balance - priceCNY
-		if err := tx.Model(&models.User{}).Where("id = ?", u.ID).Update("balance", gorm.Expr("balance - ?", priceCNY)).Error; err != nil {
-			return err
+		// 原子条件扣款：并发续期时只有余额足够的请求能扣成功，不会扣成负数/双花
+		result := tx.Model(&models.User{}).
+			Where("id = ? AND balance >= ?", u.ID, priceCNY).
+			Update("balance", gorm.Expr("balance - ?", priceCNY))
+		if result.Error != nil {
+			return result.Error
 		}
+		if result.RowsAffected == 0 {
+			return fmt.Errorf("余额不足")
+		}
+		newBalance = u.Balance - priceCNY
 		orderID := order.ID
 		return utils.CreateBalanceLogWithDB(tx, u.ID, "consume", priceCNY, u.Balance, newBalance, &orderID, nil,
 			fmt.Sprintf("验证码服务续期 %d 小时", req.DurationHours), "system", nil, "")
@@ -1075,10 +1081,10 @@ func GetServiceRentCountries(c *gin.Context) {
 			}
 		}
 		out = append(out, gin.H{
-			"country_id":   a.CountryID,
-			"country_name": a.CountryName,
+			"country_id":    a.CountryID,
+			"country_name":  a.CountryName,
 			"min_price_cny": minPrice,
-			"options":      a.Options,
+			"options":       a.Options,
 		})
 	}
 	sortBy := strings.TrimSpace(c.DefaultQuery("sort", "count_desc"))
@@ -1256,8 +1262,8 @@ func AdminGetServiceOrders(c *gin.Context) {
 
 	type row struct {
 		models.ServiceOrder
-		UserEmail    string
-		UserName     string
+		UserEmail string
+		UserName  string
 	}
 	var rows []row
 	if err := query.Select("service_orders.*, users.email AS user_email, users.username AS user_name").
@@ -1269,29 +1275,29 @@ func AdminGetServiceOrders(c *gin.Context) {
 	items := make([]gin.H, 0, len(rows))
 	for _, r := range rows {
 		items = append(items, gin.H{
-			"id":                r.ID,
-			"order_no":          r.OrderNo,
-			"user_email":        r.UserEmail,
-			"user_name":         r.UserName,
-			"order_type":        r.OrderType,
-			"service_code":      r.ServiceCode,
-			"service_name":      r.ServiceName,
-			"country_id":        r.CountryID,
-			"country_name":      r.CountryName,
+			"id":                  r.ID,
+			"order_no":            r.OrderNo,
+			"user_email":          r.UserEmail,
+			"user_name":           r.UserName,
+			"order_type":          r.OrderType,
+			"service_code":        r.ServiceCode,
+			"service_name":        r.ServiceName,
+			"country_id":          r.CountryID,
+			"country_name":        r.CountryName,
 			"rent_duration_hours": r.RentDurationHours,
-			"price_cny":         r.PriceCNY,
-			"official_usd":      r.OfficialPriceUSD,
-			"payment_method":    r.PaymentMethod.String,
-			"payment_status":    r.PaymentStatus,
-			"status":            r.Status,
-			"phone_number":      r.PhoneNumber.String,
-			"otp":               r.OTP.String,
-			"activation_id":     r.ActivationID.String,
-			"refunded":          r.Refunded,
-			"refund_reason":     r.RefundReason.String,
-			"error_msg":         r.ErrorMsg.String,
-			"rent_end_time":     utils.FormatNullTimeBeijing(r.RentEndTime),
-			"created_at":        utils.FormatBeijingTime(r.CreatedAt),
+			"price_cny":           r.PriceCNY,
+			"official_usd":        r.OfficialPriceUSD,
+			"payment_method":      r.PaymentMethod.String,
+			"payment_status":      r.PaymentStatus,
+			"status":              r.Status,
+			"phone_number":        r.PhoneNumber.String,
+			"otp":                 r.OTP.String,
+			"activation_id":       r.ActivationID.String,
+			"refunded":            r.Refunded,
+			"refund_reason":       r.RefundReason.String,
+			"error_msg":           r.ErrorMsg.String,
+			"rent_end_time":       utils.FormatNullTimeBeijing(r.RentEndTime),
+			"created_at":          utils.FormatBeijingTime(r.CreatedAt),
 		})
 	}
 	utils.SuccessResponse(c, 200, "", gin.H{"total": total, "page": page, "size": size, "items": items})

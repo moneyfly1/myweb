@@ -75,12 +75,12 @@ func TestValidateNodeRequiredFields(t *testing.T) {
 
 // 合法 trojan 通过
 func TestValidateNodeAcceptsValidTrojan(t *testing.T) {
-	n := &ProxyNode{Name: "HK-01", Type: "trojan", Server: "某站点", Port: 443, Password: "s3cr3t", TLS: true, Options: map[string]any{}}
+	n := &ProxyNode{Name: "HK-01", Type: "trojan", Server: "example.com", Port: 443, Password: "s3cr3t", TLS: true, Options: map[string]any{}}
 	if err := ValidateProxyNode(n); err != nil {
 		t.Fatalf("合法 trojan 应通过: %v", err)
 	}
 	// 缺 password 的 trojan 必须丢弃（内核报 unset fields）
-	bad := &ProxyNode{Name: "HK-02", Type: "trojan", Server: "某站点", Port: 443, Options: map[string]any{}}
+	bad := &ProxyNode{Name: "HK-02", Type: "trojan", Server: "example.com", Port: 443, Options: map[string]any{}}
 	if err := ValidateProxyNode(bad); err == nil {
 		t.Fatal("缺 password 的 trojan 应被丢弃")
 	}
@@ -532,7 +532,7 @@ func TestValidateKernelSpecificEnums(t *testing.T) {
 	// wireguard private-key 必须是合法 base64（实测：非 base64 → decode private key）
 	wg := func(pk string) *ProxyNode {
 		return &ProxyNode{Name: "w", Type: "wireguard", Server: "1.2.3.4", Port: 51820,
-			Options: map[string]any{"private-key": pk, "ip": "10.0.0.2/32"}}
+			Options: map[string]any{"private-key": pk, "ip": "203.0.113.2/32"}}
 	}
 	if err := ValidateProxyNode(wg(base64.StdEncoding.EncodeToString([]byte(strings.Repeat("Z", 32))))); err != nil {
 		t.Fatalf("合法 base64 私钥应通过: %v", err)

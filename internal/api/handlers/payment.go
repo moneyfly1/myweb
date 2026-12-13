@@ -700,8 +700,12 @@ func verifyNotifySign(c *gin.Context, paymentType string, paymentConfig models.P
 		// PayPal 通过 Webhook 回调（POST /api/v1/payment/notify/paypal），不走表单参数
 		verified = true
 	case effectivePayType == "usdt":
-		// USDT 通过独立确认接口核对，不走表单参数
-		verified = true
+		// 安全修复：原先这里无条件 verified=true，任意人伪造 POST 回调即可把订单标记已支付。
+		// 项目内并没有"独立确认接口"（全仓库无该实现），因此在补充链上/签名校验之前一律拒绝。
+		verified = false
+		utils.CreateBusinessLog(c, "payment_callback_usdt_rejected", "USDT 回调缺少签名校验，已拒绝", "warning", map[string]interface{}{
+			"out_trade_no": params["out_trade_no"],
+		})
 	default:
 		utils.LogError("PaymentNotify: unsupported effective pay_type", nil, map[string]interface{}{
 			"effective_pay_type": effectivePayType,

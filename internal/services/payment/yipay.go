@@ -629,10 +629,6 @@ type YipayRefundResponse struct {
 	SignType    string `json:"sign_type,omitempty"`     // 签名类型（新格式）
 }
 
-// RefundOrder 提交订单退款（兼容两种API格式）
-// orderNo: 商户订单号
-// tradeNo: 易支付订单号（可选，如果提供则优先使用）
-// refundAmount: 退款金额
 func (s *YipayService) RefundOrder(orderNo, tradeNo string, refundAmount float64) error {
 	if orderNo == "" && tradeNo == "" {
 		return fmt.Errorf("订单号不能为空")

@@ -6,11 +6,11 @@ import (
 )
 
 func genQXT(nodes ...*ProxyNode) string {
-	return (&ConfigUpdateService{}).generateQuantumultXConfig(nodes, "https://某站点")
+	return (&ConfigUpdateService{}).generateQuantumultXConfig(nodes, "https://example.com")
 }
 
 func genLoonT(nodes ...*ProxyNode) string {
-	return (&ConfigUpdateService{}).generateLoonConfig(nodes, "https://某站点")
+	return (&ConfigUpdateService{}).generateLoonConfig(nodes, "https://example.com")
 }
 
 func wantContains(t *testing.T, out, want, what string) {
@@ -23,10 +23,10 @@ func wantContains(t *testing.T, out, want, what string) {
 // QX vless：官方 sample.conf 要求 method=none、UUID 放在 password 字段（不是 uuid=）。
 func TestQuantumultXVlessOfficialSyntax(t *testing.T) {
 	n := &ProxyNode{Type: "vless", Name: "qx-vless", Server: "1.2.3.4", Port: 443, UUID: "uuid-1", TLS: true,
-		Options: map[string]any{"sni": "某站点"}}
+		Options: map[string]any{"sni": "example.com"}}
 	out := genQXT(n)
 	wantContains(t, out,
-		"vless = 1.2.3.4:443, method=none, password=uuid-1, obfs=over-tls, obfs-host=某站点, udp-relay=false, tag=qx-vless",
+		"vless = 1.2.3.4:443, method=none, password=uuid-1, obfs=over-tls, obfs-host=example.com, udp-relay=false, tag=qx-vless",
 		"QX vless")
 }
 
@@ -35,7 +35,7 @@ func TestQuantumultXVlessOfficialSyntax(t *testing.T) {
 func TestQuantumultXVlessRealityKeyNames(t *testing.T) {
 	n := &ProxyNode{Type: "vless", Name: "qx-reality", Server: "1.2.3.4", Port: 443, UUID: "uuid-2", TLS: true,
 		Options: map[string]any{
-			"sni":          "某站点",
+			"sni":          "example.com",
 			"flow":         "xtls-rprx-vision",
 			"reality-opts": map[string]any{"public-key": "PBK123", "short-id": "abcd"},
 		}}
@@ -68,7 +68,7 @@ func TestQuantumultXSocks5AndNoUnsupportedTypes(t *testing.T) {
 // Loon vless：没有加密方式字段（那是 VMess 的）；照抄 VMess 会多一个字段导致解析失败。
 func TestLoonVlessOfficialSyntax(t *testing.T) {
 	n := &ProxyNode{Type: "vless", Name: "loon-vless", Server: "1.2.3.4", Port: 443, UUID: "uuid-9", TLS: true,
-		Options: map[string]any{"sni": "某站点"}}
+		Options: map[string]any{"sni": "example.com"}}
 	out := genLoonT(n)
 	wantContains(t, out, `loon-vless = vless,1.2.3.4,443,"uuid-9"`, "Loon vless")
 	wantContains(t, out, "transport=tcp", "Loon vless transport")
@@ -110,7 +110,7 @@ func TestLoonSocks5HttpPositionalCredentials(t *testing.T) {
 	socks := &ProxyNode{Type: "socks5", Name: "loon-socks", Server: "5.6.7.8", Port: 1080,
 		Options: map[string]any{"username": "u1", "password": "p1"}}
 	httpNode := &ProxyNode{Type: "http", Name: "loon-http", Server: "5.6.7.9", Port: 8080, TLS: true,
-		Options: map[string]any{"username": "u2", "password": "p2", "sni": "某站点"}}
+		Options: map[string]any{"username": "u2", "password": "p2", "sni": "example.com"}}
 	out := genLoonT(socks, httpNode)
 	wantContains(t, out, `loon-socks = socks5,5.6.7.8,1080,u1,"p1"`, "Loon socks5 位置参数")
 	wantContains(t, out, `loon-http = https,5.6.7.9,8080,u2,"p2"`, "Loon http+TLS 应为 https")
@@ -133,8 +133,8 @@ func TestNewProtocolsPassFormatValidation(t *testing.T) {
 		f      OutputFormat
 		render func([]*ProxyNode) string
 	}{
-		{FmtQuantumultX, func(ns []*ProxyNode) string { return svc.generateQuantumultXConfig(ns, "https://某站点") }},
-		{FmtLoon, func(ns []*ProxyNode) string { return svc.generateLoonConfig(ns, "https://某站点") }},
+		{FmtQuantumultX, func(ns []*ProxyNode) string { return svc.generateQuantumultXConfig(ns, "https://example.com") }},
+		{FmtLoon, func(ns []*ProxyNode) string { return svc.generateLoonConfig(ns, "https://example.com") }},
 	}
 	for _, c := range cases {
 		payload := c.render(nodes)

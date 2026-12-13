@@ -77,9 +77,9 @@ func TestAppendCustomNodesSkipsUnassignedUser(t *testing.T) {
 	db := setupAppendCustomNodesDB(t)
 
 	node := models.CustomNode{
-		Name: "专线A", Protocol: "socks", Domain: "某站点", Port: 8001,
+		Name: "专线A", Protocol: "socks", Domain: "example.com", Port: 8001,
 		IsActive: true, Status: "active",
-		Config: `{"Type":"socks","Server":"某站点","Port":8001,"UUID":"dXNlcjpwYXNz"}`,
+		Config: `{"Type":"socks","Server":"example.com","Port":8001,"UUID":"dXNlcjpwYXNz"}`,
 	}
 	if err := db.Create(&node).Error; err != nil {
 		t.Fatalf("创建节点失败: %v", err)
