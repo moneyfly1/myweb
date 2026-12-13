@@ -5,12 +5,12 @@ import (
 	"cboard-go/internal/core/database"
 	"cboard-go/internal/models"
 	discountService "cboard-go/internal/services/discount"
-	"cboard-go/internal/services/userlevel"
 	"cboard-go/internal/services/email"
 	"cboard-go/internal/services/invite"
 	"cboard-go/internal/services/notification"
 	"cboard-go/internal/services/payment"
 	promotionService "cboard-go/internal/services/promotion"
+	"cboard-go/internal/services/userlevel"
 	"cboard-go/internal/utils"
 	"database/sql"
 	"encoding/json"
@@ -214,6 +214,12 @@ func (s *OrderService) DeleteOrders(orderIDs []uint) (int64, error) {
 				// 已支付/已退款的财务订单不允许物理删除，避免对账记录缺失
 				continue
 			}
+			// 删除 pending 订单前必须退还冻结余额（否则用户余额永久丢失）
+			if order.Status == "pending" {
+				if err := s.refundFrozenBalanceTx(tx, &order); err != nil {
+					return err
+				}
+			}
 			if err := s.releaseDiscountReservationsTx(tx, order.ID); err != nil {
 				return err
 			}
@@ -384,6 +390,8 @@ func (s *OrderService) CreateOrder(userID uint, params CreateOrderParams) (*mode
 		AmountDueOnline: database.NullFloat64(finalAmount),
 		ExtraData:       database.NullString(string(extraDataJSON)),
 		CreatedAt:       now,
+		// 未支付订单 30 分钟有效：到期由 GetOrderStatusByNo 触发过期退款，避免余额长期冻结
+		ExpireTime: database.NullTime(now.Add(30 * time.Minute)),
 	}
 
 	if coupon != nil {
@@ -573,12 +581,50 @@ func (s *OrderService) generatePaymentURLWithUA(order *models.Order, payType str
 			return markTransactionFailed(err)
 		}
 		return url, nil
+	case "stripe":
+		svc, err := payment.NewStripeService(&paymentConfig)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		email := ""
+		if order.UserID > 0 {
+			var user models.User
+			if err := s.db.First(&user, order.UserID).Error; err == nil {
+				email = user.Email
+			}
+		}
+		url, err := svc.CreatePayment(order, amount, email)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		return url, nil
+	case "paypal":
+		svc, err := payment.NewPayPalService(&paymentConfig)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		url, err := svc.CreatePayment(order, amount, "")
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		return url, nil
+	case "usdt":
+		svc, err := payment.NewUSDTService(&paymentConfig)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		info, err := svc.CreatePayment(order, amount)
+		if err != nil {
+			return markTransactionFailed(err)
+		}
+		infoJSON, _ := json.Marshal(info)
+		return "usdt:" + string(infoJSON), nil
 	case "yipay", "yipay_alipay", "yipay_wxpay", "yipay_qqpay":
 		svc, err := payment.NewYipayService(&paymentConfig)
 		if err != nil {
 			return markTransactionFailed(err)
 		}
-		paymentType := extractYipayType(payType)
+		paymentType := utils.ExtractYipayPaymentType(payType, "")
 		utils.LogInfo("易支付生成支付链接: payType=%s, extracted_paymentType=%s, order_no=%s", payType, paymentType, order.OrderNo)
 		if userAgent != "" {
 			utils.LogInfo("易支付使用UserAgent: %s", userAgent)
@@ -598,7 +644,7 @@ func (s *OrderService) generatePaymentURLWithUA(order *models.Order, payType str
 		if err != nil {
 			return markTransactionFailed(err)
 		}
-		codepayType := extractCodepayType(payType)
+		codepayType := utils.ExtractCodepayPaymentType(payType, "")
 		utils.LogInfo("码支付生成支付链接: payType=%s, extracted_paymentType=%s, order_no=%s", payType, codepayType, order.OrderNo)
 		url, err := svc.CreatePayment(order, amount, codepayType)
 		if err != nil {
@@ -608,20 +654,6 @@ func (s *OrderService) generatePaymentURLWithUA(order *models.Order, payType str
 	default:
 		return markTransactionFailed(fmt.Errorf("不支持的支付方式: %s", paymentConfig.PayType))
 	}
-}
-
-func extractYipayType(payType string) string {
-	if strings.HasPrefix(payType, "yipay_") {
-		return strings.TrimPrefix(payType, "yipay_")
-	}
-	return "alipay"
-}
-
-func extractCodepayType(payType string) string {
-	if strings.HasPrefix(payType, "codepay_") {
-		return strings.TrimPrefix(payType, "codepay_")
-	}
-	return "alipay"
 }
 
 func (s *OrderService) sendPaymentSuccessEmail(user *models.User, order *models.Order, pkg *models.Package, amount float64, paymentMethod string) {
@@ -1287,292 +1319,6 @@ func (s *OrderService) processInviteRewardsTx(tx *gorm.DB, order *models.Order, 
 
 	if err := tx.Save(&inviteRelation).Error; err != nil {
 		utils.LogError("processInviteRewards: failed to save invite relation", err, map[string]interface{}{
-			"invite_relation_id": inviteRelation.ID,
-		})
-	}
-}
-
-func (s *OrderService) ProcessRefundOrder(order *models.Order) error {
-	if order.Status != "paid" {
-		return fmt.Errorf("只能退款已支付的订单")
-	}
-
-	// 整体包在事务内：余额回退、订阅回退、邀请奖励回退、订单状态更新必须原子完成，
-	// 任一环节失败则整体回滚，避免出现"余额已退但订阅未退"等不一致状态
-	err := s.db.Transaction(func(tx *gorm.DB) error {
-		var user models.User
-		if err := tx.First(&user, order.UserID).Error; err != nil {
-			return fmt.Errorf("用户不存在: %v", err)
-		}
-
-		// 回退余额（如果使用了余额支付）
-		var balanceUsed float64 = 0
-		if order.ExtraData.Valid && order.ExtraData.String != "" {
-			var extraData map[string]interface{}
-			if err := json.Unmarshal([]byte(order.ExtraData.String), &extraData); err == nil {
-				if balanceUsedVal, ok := extraData["balance_used"].(float64); ok {
-					balanceUsed = balanceUsedVal
-				}
-			}
-		}
-		paidAmount := s.calculateOrderPaidAmount(order, balanceUsed)
-
-		// 回退用户累计消费
-		if user.TotalConsumption >= paidAmount {
-			user.TotalConsumption = utils.RoundFloat(user.TotalConsumption-paidAmount, 2)
-		} else {
-			user.TotalConsumption = 0
-		}
-
-		// 回退订阅或设备升级
-		isCustomPackage := false
-		if order.ExtraData.Valid && order.ExtraData.String != "" {
-			var extraData map[string]interface{}
-			if err := json.Unmarshal([]byte(order.ExtraData.String), &extraData); err == nil {
-				if orderType, ok := extraData["type"].(string); ok && orderType == "custom_package" {
-					isCustomPackage = true
-				}
-			}
-		}
-
-		if order.PackageID > 0 || isCustomPackage {
-			// 套餐订单：回退订阅时长和设备限制
-			if err := s.rollbackPackageOrderTx(tx, order, &user); err != nil {
-				return fmt.Errorf("回退套餐订单失败: %w", err)
-			}
-		} else {
-			// 设备升级订单：回退设备数量和时长
-			if err := s.rollbackDeviceUpgradeOrderTx(tx, order, &user); err != nil {
-				return fmt.Errorf("回退设备升级订单失败: %w", err)
-			}
-		}
-
-		// 回退余额
-		if balanceUsed > 0 {
-			user.Balance += balanceUsed
-			utils.LogInfo("ProcessRefundOrder: 回退余额 - user_id=%d, balance_used=%.2f, new_balance=%.2f", user.ID, balanceUsed, user.Balance)
-		}
-
-		// 回退邀请奖励（如果已发放）
-		s.rollbackInviteRewardsTx(tx, order, paidAmount)
-
-		if err := s.releaseCompletedDiscountApplicationsTx(tx, order.ID); err != nil {
-			return err
-		}
-
-		// 更新用户信息
-		if err := tx.Save(&user).Error; err != nil {
-			return fmt.Errorf("更新用户信息失败: %w", err)
-		}
-
-		// 更新订单状态
-		order.Status = "refunded"
-		if err := tx.Save(order).Error; err != nil {
-			return fmt.Errorf("更新订单状态失败: %w", err)
-		}
-
-		utils.LogInfo("ProcessRefundOrder: 订单退款成功 - order_id=%d, order_no=%s, user_id=%d, amount=%.2f", order.ID, order.OrderNo, user.ID, paidAmount)
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	// 事务提交成功后清理缓存
-	if sub, err := s.getUserSubscriptionTx(s.db, order.UserID); err == nil {
-		s.clearSubscriptionCaches(sub.UserID, sub.SubscriptionURL)
-	} else {
-		s.clearUserCaches(order.UserID)
-	}
-	return nil
-}
-
-func (s *OrderService) rollbackPackageOrderTx(tx *gorm.DB, order *models.Order, user *models.User) error {
-	var subscription models.Subscription
-	if err := tx.Where("user_id = ?", user.ID).First(&subscription).Error; err != nil {
-		// 如果订阅不存在，说明可能是新创建的，退款时不需要回退
-		utils.LogWarn("ProcessRefundOrder: 订阅不存在，跳过回退 - user_id=%d", user.ID)
-		return nil
-	}
-
-	isCustomPackage := false
-	durationMonths := 1
-	couponFreeDays := 0
-	var extraData map[string]interface{}
-	if order.ExtraData.Valid && order.ExtraData.String != "" {
-		if err := json.Unmarshal([]byte(order.ExtraData.String), &extraData); err == nil {
-			if orderType, ok := extraData["type"].(string); ok && orderType == "custom_package" {
-				isCustomPackage = true
-				if months, ok := extraData["months"].(float64); ok {
-					durationMonths = int(months)
-				}
-			}
-			if months, ok := extraData["duration_months"].(float64); ok {
-				durationMonths = int(months)
-			}
-			if days, ok := extraData["coupon_free_days"].(float64); ok {
-				couponFreeDays = int(days)
-			}
-		}
-	}
-	if durationMonths <= 0 {
-		durationMonths = 1
-	}
-
-	var packageID uint
-	var totalDurationDays int
-	if isCustomPackage {
-		totalDurationDays = durationMonths * 30
-	} else {
-		var pkg models.Package
-		if err := tx.First(&pkg, order.PackageID).Error; err != nil {
-			return fmt.Errorf("套餐不存在: %v", err)
-		}
-		packageID = pkg.ID
-		totalDurationDays = pkg.DurationDays * durationMonths
-	}
-	if couponFreeDays > 0 {
-		totalDurationDays += couponFreeDays
-	}
-	now := utils.GetBeijingTime()
-
-	if isCustomPackage && extraData != nil {
-		if activationMode, _ := extraData["activation_mode"].(string); activationMode == "replace" {
-			if oldExpireTimeStr, ok := extraData["old_expire_time"].(string); ok && oldExpireTimeStr != "" {
-				if exactOldExpireTimeStr, ok := extraData["old_expire_time_rfc3339"].(string); ok && exactOldExpireTimeStr != "" {
-					oldExpireTimeStr = exactOldExpireTimeStr
-				}
-				oldExpireTime, err := utils.ParseBeijingLayout(time.RFC3339Nano, oldExpireTimeStr)
-				if err != nil {
-					oldExpireTime, err = time.ParseInLocation(orderTimeLayout, oldExpireTimeStr, utils.BeijingTZ)
-				}
-				if err != nil {
-					return fmt.Errorf("自定义套餐旧到期时间无效: %v", err)
-				}
-				subscription.ExpireTime = oldExpireTime
-				if oldDeviceLimit, ok := extraData["old_device_limit"].(float64); ok {
-					subscription.DeviceLimit = int(oldDeviceLimit)
-				}
-				if oldPackageID, ok := extraData["old_package_id"].(float64); ok && oldPackageID > 0 {
-					pkgID := int64(oldPackageID)
-					subscription.PackageID = &pkgID
-				} else {
-					subscription.PackageID = nil
-				}
-				if subscription.ExpireTime.After(now) {
-					subscription.IsActive = true
-					subscription.Status = "active"
-				} else {
-					subscription.IsActive = false
-					subscription.Status = "expired"
-				}
-				if err := tx.Save(&subscription).Error; err != nil {
-					return fmt.Errorf("恢复自定义套餐前订阅失败: %v", err)
-				}
-				utils.LogInfo("ProcessRefundOrder: 恢复自定义套餐前订阅成功 - user_id=%d, duration_days=%d, expire_time=%s",
-					user.ID, totalDurationDays, utils.FormatBeijingTime(subscription.ExpireTime))
-				return nil
-			}
-		}
-	}
-
-	// 回退订阅时长
-	if subscription.ExpireTime.After(now) {
-		subscription.ExpireTime = subscription.ExpireTime.AddDate(0, 0, -totalDurationDays)
-		// 如果回退后到期时间早于当前时间，设置为当前时间
-		if subscription.ExpireTime.Before(now) {
-			subscription.ExpireTime = now
-		}
-	}
-
-	// 如果订阅到期时间已过，设置为当前时间
-	if subscription.ExpireTime.Before(now) || subscription.ExpireTime.Equal(now) {
-		subscription.IsActive = false
-		subscription.Status = "expired"
-	}
-
-	if err := tx.Save(&subscription).Error; err != nil {
-		return fmt.Errorf("回退订阅失败: %v", err)
-	}
-
-	utils.LogInfo("ProcessRefundOrder: 回退套餐订单成功 - user_id=%d, package_id=%d, duration_days=%d, expire_time=%s",
-		user.ID, packageID, totalDurationDays, utils.FormatBeijingTime(subscription.ExpireTime))
-	return nil
-}
-
-func (s *OrderService) rollbackDeviceUpgradeOrderTx(tx *gorm.DB, order *models.Order, user *models.User) error {
-	var additionalDevices int
-	var additionalDays int
-
-	extraData := parseOrderExtraData(order)
-	if extraData != nil {
-		if extraData["type"] == "device_upgrade" {
-			if devices, ok := extraData["additional_devices"].(float64); ok {
-				additionalDevices = int(devices)
-			}
-			if days, ok := extraData["additional_days"].(float64); ok {
-				additionalDays = int(days)
-			}
-		}
-	}
-
-	var subscription models.Subscription
-	if err := tx.Where("user_id = ?", user.ID).First(&subscription).Error; err != nil {
-		return fmt.Errorf("订阅不存在: %v", err)
-	}
-
-	// 回退设备数量
-	if additionalDevices > 0 {
-		if subscription.DeviceLimit >= additionalDevices {
-			subscription.DeviceLimit -= additionalDevices
-		} else {
-			subscription.DeviceLimit = 0
-		}
-	}
-
-	// 回退时长
-	if additionalDays > 0 {
-		now := utils.GetBeijingTime()
-		if subscription.ExpireTime.After(now) {
-			subscription.ExpireTime = subscription.ExpireTime.AddDate(0, 0, -additionalDays)
-			// 如果回退后到期时间早于当前时间，设置为当前时间
-			if subscription.ExpireTime.Before(now) {
-				subscription.ExpireTime = now
-			}
-		}
-	}
-
-	if err := tx.Save(&subscription).Error; err != nil {
-		return fmt.Errorf("回退设备升级失败: %v", err)
-	}
-
-	utils.LogInfo("ProcessRefundOrder: 回退设备升级成功 - user_id=%d, additional_devices=%d, additional_days=%d, device_limit=%d, expire_time=%s",
-		user.ID, additionalDevices, additionalDays, subscription.DeviceLimit, utils.FormatBeijingTime(subscription.ExpireTime))
-	return nil
-}
-
-func (s *OrderService) rollbackInviteRewardsTx(tx *gorm.DB, order *models.Order, paidAmount float64) {
-	var inviteRelation models.InviteRelation
-	if err := tx.Where("invitee_id = ?", order.UserID).First(&inviteRelation).Error; err != nil {
-		// 没有邀请关系，不需要回退
-		return
-	}
-
-	// 回退被邀请者累计消费
-	if inviteRelation.InviteeTotalConsumption >= paidAmount {
-		inviteRelation.InviteeTotalConsumption -= paidAmount
-	} else {
-		inviteRelation.InviteeTotalConsumption = 0
-	}
-
-	// 如果邀请奖励已发放，需要回退（这里只记录，实际回退需要手动处理或通过其他机制）
-	// 注意：回退邀请奖励比较复杂，因为可能已经使用，这里只记录日志
-	if inviteRelation.InviterRewardGiven || inviteRelation.InviteeRewardGiven {
-		utils.LogWarn("ProcessRefundOrder: 订单已发放邀请奖励，需要手动处理回退 - order_id=%d, invite_relation_id=%d", order.ID, inviteRelation.ID)
-	}
-
-	if err := tx.Save(&inviteRelation).Error; err != nil {
-		utils.LogError("ProcessRefundOrder: 回退邀请关系失败", err, map[string]interface{}{
 			"invite_relation_id": inviteRelation.ID,
 		})
 	}

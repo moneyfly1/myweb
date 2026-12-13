@@ -297,6 +297,7 @@ func SetupRouter() *gin.Engine {
 		{
 			ticketsAdmin.GET("/all", handlers.GetAdminTickets)
 			ticketsAdmin.GET("/statistics", handlers.GetAdminTicketStatistics)
+			ticketsAdmin.GET("/email-logs", handlers.GetTicketEmailLogs)
 			ticketsAdmin.GET("/:id", handlers.GetAdminTicket)
 			ticketsAdmin.PUT("/:id", handlers.UpdateTicketStatus)
 		}
@@ -357,7 +358,7 @@ func SetupRouter() *gin.Engine {
 
 		api.GET("/software-config", handlers.GetSoftwareConfig)
 		api.GET("/software/versions", handlers.GetSoftwareVersions)
-		api.GET("/software/min-version", handlers.GetMinClientVersion)
+		api.GET("/software/min-version", handlers.GetSoftwareMinVersion)
 		// 自研客户端更新检查用：由服务器代查 GitHub（App 在国内直连 api.github.com 常失败，镜像又不代理 API）
 		api.GET("/software/latest", handlers.SoftwareLatest)
 		api.GET("/download/resolve", handlers.ResolveDownload)
@@ -437,7 +438,6 @@ func SetupRouter() *gin.Engine {
 
 			admin.GET("/orders", handlers.GetAdminOrders)
 			admin.PUT("/orders/:id", handlers.UpdateAdminOrder)
-			admin.POST("/orders/:id/refund", handlers.RefundAdminOrder)
 			admin.DELETE("/orders/:id", handlers.DeleteAdminOrder)
 			admin.GET("/orders/export", handlers.ExportOrders)
 			admin.GET("/orders/statistics", handlers.GetOrderStatistics)

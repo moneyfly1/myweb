@@ -39,7 +39,7 @@
     </el-alert>
 
     <div class="dp-add">
-      <el-input v-model="newDomain" size="small" placeholder="输入新域名，例如 某站点" class="dp-add-input"
+      <el-input v-model="newDomain" size="small" placeholder="输入新域名，例如 example.com" class="dp-add-input"
         @keyup.enter="configure" />
       <el-checkbox v-model="makePrimary" size="small">同时设为订阅主域名</el-checkbox>
       <el-button type="primary" size="small" :loading="configuring" @click="configure">

@@ -1461,3 +1461,22 @@ $breakpoints: (
     min-width: 0;
   }
 }
+
+/* 手机端：Element Plus 日期范围弹层固定 646px，会超出屏幕（选不了结束日期） */
+@media (max-width: 768px) {
+  .el-date-range-picker {
+    width: calc(100vw - 24px) !important;
+  }
+  .el-date-range-picker .el-picker-panel__body {
+    min-width: 0 !important;
+  }
+  .el-date-range-picker__content {
+    width: 100% !important;
+  }
+  .el-date-range-picker__content.is-right {
+    display: none !important;
+  }
+  .el-date-range-picker__content.is-left {
+    border-right: none !important;
+  }
+}

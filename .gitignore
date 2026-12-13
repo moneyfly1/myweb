@@ -142,3 +142,10 @@ server.new
 frontend/dist.old*/
 dist.old*/
 ._*
+
+# 服务器运行时数据与备份（不应进仓库）
+cboard.db*
+server
+server.*
+.deploy-backup-*/
+uploads/rules/

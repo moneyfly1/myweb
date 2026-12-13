@@ -222,97 +222,30 @@
       </div>
     </template>
   </AppDrawer>
-  <AppDialog
+  <PaymentDialog
     v-model="paymentQRVisible"
-    title="扫码支付"
-    width="520px"
-    mobile-width="92%"
-    class="payment-qr-dialog"
-    :loading="false"
-  >
-    <div class="payment-qr-container" v-if="upgradeOrder">
-      <div class="payment-summary-card">
-        <div class="summary-header">
-          <div>
-            <div class="summary-label">支付金额</div>
-            <div class="summary-amount">¥{{ parseFloat(upgradeOrder.actual_payment_amount || upgradeOrder.amount || 0).toFixed(2) }}</div>
-          </div>
-          <div class="summary-badge" v-if="upgradeOrder.additional_devices">
-            +{{ upgradeOrder.additional_devices }}个设备
-          </div>
-        </div>
-        <div class="summary-meta">
-          <div class="meta-item">
-            <span class="meta-key">订单号</span>
-            <span class="meta-value">{{ upgradeOrder.order_no }}</span>
-          </div>
-          <div class="meta-item" v-if="upgradeOrder.additional_devices">
-            <span class="meta-key">升级内容</span>
-            <span class="meta-value">增加 {{ upgradeOrder.additional_devices }} 个设备</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="qr-panel">
-        <div class="qr-panel-header">
-          <h4 v-if="isPaymentPageUrl">请在页面中完成支付</h4>
-          <h4 v-else>请使用支付宝扫码</h4>
-          <p>支付完成后会自动刷新升级结果</p>
-        </div>
-        <div class="qr-code-wrapper" :class="{ 'iframe-mode': isPaymentPageUrl }">
-          <div v-if="isPaymentPageUrl" class="payment-page-iframe">
-            <iframe
-              :src="paymentUrl"
-              frameborder="0"
-              scrolling="auto"
-              @load="startPaymentStatusCheck"
-            ></iframe>
-          </div>
-          <div v-else-if="paymentQRCode" class="qr-code">
-            <img
-              :src="qrDisplaySrc(paymentQRCode)"
-              alt="支付二维码"
-              title="支付宝二维码"
-              @error="onImageError"
-              @load="onImageLoad"
-            />
-          </div>
-          <div v-else class="qr-loading">
-            <el-icon class="is-loading" :size="32"><Loading /></el-icon>
-            <p>正在生成二维码...</p>
-          </div>
-        </div>
-        <div class="payment-tips" v-if="!isPaymentPageUrl">
-          <p class="tip-text"><el-icon><InfoFilled /></el-icon><span>请使用支付宝扫码支付</span></p>
-        </div>
-        <div class="payment-actions-container" v-if="isMobile && paymentUrl">
-          <el-button
-            type="success"
-            size="large"
-            class="payment-btn alipay-btn"
-            @click="openAlipayApp"
-          >
-            <el-icon class="btn-icon"><Wallet /></el-icon>
-            跳转支付宝App支付
-          </el-button>
-        </div>
-      </div>
-    </div>
-  </AppDialog>
+    :payment-url="paymentUrl"
+    :payment-method="upgradeOrder?.payment_method || paymentMethod"
+    :order-no="upgradeOrder?.order_no || ''"
+    :amount="parseFloat(upgradeOrder?.actual_payment_amount || upgradeOrder?.amount || 0)"
+    :is-mobile="isMobile"
+    @check="startPaymentStatusCheck"
+    @close="cleanupPaymentStatusCheck"
+  />
 </template>
 
 <script setup>
 import { computed, onUnmounted, ref } from 'vue'
 import { ElMessage } from '@/utils/elementPlusServices'
-import { Loading, Wallet, InfoFilled, Plus, Minus, Right, Timer } from '@element-plus/icons-vue'
+import { Loading, Wallet, InfoFilled, Plus, Minus, Right, Timer, ChatDotRound } from '@element-plus/icons-vue'
 import { orderAPI, parsePaymentMethods, useApi, userAPI, userLevelAPI, cachedAPI, pendingPaymentStorage } from '@/utils/api'
 import { formatDateTimeSafe, getRemainingDays as getRemainingDaysUtil } from '@/utils/date'
+import PaymentDialog from '@/components/PaymentDialog.vue'
 import { safeNavigate } from '@/utils/safeOpen'
 import { usePaymentStatusPolling } from '@/composables/usePaymentStatusPolling'
 import { useMobile } from '@/composables/useMobile'
-import { buildAlipayAppUrl, createPaymentQRCode, isPaymentPageUrl as isPaymentPageUrlUtil, qrDisplaySrc } from '@/utils/payment'
+import { buildAlipayAppUrl, createPaymentQRCode, isPaymentPageUrl as isPaymentPageUrlUtil, qrDisplaySrc, isCodepayMethod, isWechatMethod } from '@/utils/payment'
 import AppDrawer from '@/components/AppDrawer.vue'
-import AppDialog from '@/components/AppDialog.vue'
 import { apiErrorMessage } from '@/utils/format'
 
 const props = defineProps({
@@ -346,6 +279,17 @@ const upgradeCost = ref(0)
 const levelDiscount = ref(0)
 const finalAmount = ref(0)
 const paymentMethod = ref('alipay')
+
+
+// 支付方式提示（码支付微信 → 微信扫码；支付宝 → 支付宝扫码）
+const scanPayName = computed(() => {
+  const v = String(paymentMethod.value || upgradeOrder.value?.payment_method || '').toLowerCase()
+  return v
+})
+const isWechatScan = computed(() => isWechatMethod(scanPayName.value))
+const isAlipayScan = computed(() => !isWechatScan.value)
+const payScanTitle = computed(() => (isWechatScan.value ? '请使用微信扫码' : '请使用支付宝扫码'))
+const openWechatTip = () => ElMessage.info('请打开微信「扫一扫」，扫描上方二维码完成支付')
 const availableUpgradePaymentMethods = ref([])
 const upgradeOrder = ref(null)
 const paymentQRVisible = ref(false)
@@ -371,7 +315,10 @@ const notEligibleReason = computed(() => {
 const targetDeviceLimit = computed(() => currentDeviceLimit.value + (upgradeForm.value.additionalDevices || 0))
 const remainingDays = computed(() => getRemainingDays(props.subscription))
 const additionalMonths = computed(() => Math.round((upgradeForm.value.additionalDays || 0) / 30))
+const isCodepay = computed(() => isCodepayMethod(upgradeOrder.value?.payment_method || paymentMethod.value))
 const isPaymentPageUrl = computed(() => {
+  // 码支付（支付宝/微信）一律显示二维码，不做页面支付 iframe
+  if (isCodepay.value) return false
   return isPaymentPageUrlUtil(paymentUrl.value)
 })
 
@@ -595,11 +542,10 @@ const confirmUpgrade = async () => {
           return
         }
         const paymentMethodName = data.payment_method || paymentMethod.value
+        // 只有易支付（页面跳转）直接导航；码支付返回的是收款码链接，必须走二维码展示
         const isYipay = paymentMethodName && (
           paymentMethodName.includes('yipay') ||
-          paymentMethodName.includes('易支付') ||
-          paymentMethodName.includes('codepay') ||
-          paymentMethodName.includes('码支付')
+          paymentMethodName.includes('易支付')
         )
         if (isYipay) {
           upgradeOrder.value = {
@@ -647,7 +593,7 @@ const openAlipayApp = () => {
   }
   document.addEventListener('visibilitychange', paymentManualVisibilityHandler)
   safeNavigate(alipayAppUrl, { allowAppProtocols: true })
-  setTimeout(() => ElMessage.info('如果未跳转到支付宝，请使用支付宝扫描上方二维码完成支付'), 3000)
+  setTimeout(() => ElMessage.info(isWechatScan.value ? '请打开微信扫一扫扫描上方二维码完成支付' : '如果未跳转到支付宝，请使用支付宝扫描上方二维码完成支付'), 3000)
 }
 
 const onImageError = () => ElMessage.error('二维码加载失败')
@@ -1442,8 +1388,29 @@ onUnmounted(() => {
   color: #2563eb;
 }
 
+.qr-scan-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.qr-scan-title :deep(.pay-method-icon) { margin-right: 0; }
+
 .payment-actions-container {
   margin-top: 18px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.payment-actions-container .payment-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 200px;
+  margin: 0 auto;
+  text-align: center;
 }
 
 .alipay-btn {

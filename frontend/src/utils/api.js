@@ -731,6 +731,7 @@ export const configUpdateAPI = {
   clearLogs: () => api.post('/admin/config-update/logs/clear'),
 }
 export const ticketAPI = {
+  getTicketEmailLogs: (params) => api.get('/tickets/admin/email-logs', { params }),
   createTicket: (data) => api.post('/tickets/', data),
   getUserTickets: (params) => api.get('/tickets/', { params }),
   getTicket: (id) => api.get(`/tickets/${id}`),
@@ -779,11 +780,25 @@ export const userLevelAPI = {
   deleteLevel: (id) => api.delete(`/admin/user-levels/${id}`)
 }
 
+// 缓存键必须带用户身份：否则同标签页换账号后 5 分钟内会看到上一个账号的余额/订阅
+const currentUserScope = () => {
+  try {
+    const raw = localStorage.getItem('cboard_secure_user_data') || localStorage.getItem('cboard_secure_admin_user')
+    if (!raw) return 'anon'
+    const parsed = JSON.parse(raw)
+    const data = parsed?.value ?? parsed
+    return data?.id ? String(data.id) : 'anon'
+  } catch (e) {
+    return 'anon'
+  }
+}
+const userCacheKey = (base) => `${base}:${currentUserScope()}`
+
 // 带缓存的 API 包装器
 export const cachedAPI = {
   // 用户信息 - 5分钟缓存
   getUserInfo: () => apiCache.wrap(
-    'user:info',
+    userCacheKey('user:info'),
     () => userAPI.getUserInfo(),
     300000 // 5分钟
   ),
@@ -797,7 +812,7 @@ export const cachedAPI = {
 
   // 订阅信息 - 5分钟缓存
   getUserSubscription: () => apiCache.wrap(
-    'subscription:user',
+    userCacheKey('subscription:user'),
     () => subscriptionAPI.getUserSubscription(),
     300000 // 5分钟
   ),
@@ -811,16 +826,16 @@ export const cachedAPI = {
 
   // 用户等级 - 10分钟缓存
   getMyLevel: () => apiCache.wrap(
-    'user:level',
+    userCacheKey('user:level'),
     () => userAPI.getMyLevel(),
     600000 // 10分钟
   ),
 
   // 清除特定缓存
   clearUserCache: () => {
-    apiCache.delete('user:info')
-    apiCache.delete('subscription:user')
-    apiCache.delete('user:level')
+    apiCache.delete(userCacheKey('user:info'))
+    apiCache.delete(userCacheKey('subscription:user'))
+    apiCache.delete(userCacheKey('user:level'))
   },
 
   refreshUserState: async ({ includeSubscription = true } = {}) => {
@@ -834,9 +849,9 @@ export const cachedAPI = {
       if (result.status !== 'fulfilled' || !result.value) return
       const url = result.value.config?.url || ''
       if (url.includes('/users/')) {
-        apiCache.set('user:info', result.value, 300000)
+        apiCache.set(userCacheKey('user:info'), result.value, 300000)
       } else if (url.includes('/subscriptions/')) {
-        apiCache.set('subscription:user', result.value, 300000)
+        apiCache.set(userCacheKey('subscription:user'), result.value, 300000)
       }
     })
     if (typeof window !== 'undefined') {

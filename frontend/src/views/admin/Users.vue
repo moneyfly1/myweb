@@ -17,7 +17,7 @@
           <div class="search-input-wrapper">
             <el-input
               v-model="searchForm.keyword"
-              placeholder="搜索邮箱、用户名或备注"
+              placeholder="搜索邮箱、用户名、备注或客户 ID（数字优先按 ID 精确匹配）"
               class="mobile-search-input"
               clearable
               @input="debouncedSearch"
@@ -92,7 +92,7 @@
         <el-form-item label="搜索">
           <el-input
             v-model="searchForm.keyword"
-            placeholder="搜索邮箱、用户名或备注"
+            placeholder="搜索邮箱、用户名、备注或客户 ID"
             class="keyword-search-input"
             clearable
             @input="debouncedSearch"
@@ -197,7 +197,13 @@
               :default-sort="defaultSort"
             >
               <el-table-column type="selection" width="50" />
-              <el-table-column prop="id" label="ID" width="70" />
+              <el-table-column prop="id" label="ID" width="110">
+                <template #default="{ row }">
+                  <span>{{ row.id }}</span>
+                  <el-tag v-if="row.match_type === 'id' || row.match_type === 'both'" size="small" type="success" style="margin-left:4px">ID</el-tag>
+                  <el-tag v-else-if="row.match_type === 'keyword'" size="small" type="info" style="margin-left:4px">关键词</el-tag>
+                </template>
+              </el-table-column>
               <el-table-column prop="email" label="邮箱" min-width="180" show-overflow-tooltip>
                 <template #default="scope">
                   <div class="user-email">
@@ -919,8 +925,6 @@ import {
 import { qqFromEmail, openQQChat, copyQQ } from '@/utils/qq'
 import { adminAPI, userLevelAPI } from '@/utils/api'
 import { formatDateTimeSafe, formatLocation } from '@/utils/date'
-import { getDeviceTypeColor as getDeviceTypeTag, getDeviceTypeName as getDeviceTypeText } from '@/utils/device'
-import { copyToClipboard } from '@/utils/textSelection'
 import {
   getUserStatusType as getStatusType,
   getUserStatusText as getStatusText,

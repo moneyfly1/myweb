@@ -116,7 +116,6 @@
   </div>
 </template>
 <script setup>
-import { ref } from 'vue'
 import { adminAPI } from '@/utils/api'
 import { useLogListPage } from '@/composables/useLogListPage'
 import PaginationBar from '@/components/PaginationBar.vue'

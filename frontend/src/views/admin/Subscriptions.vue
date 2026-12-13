@@ -51,7 +51,7 @@
           <div class="search-input-wrapper">
             <el-input
               v-model="searchForm.keyword"
-              placeholder="输入QQ、订阅地址或旧订阅地址查询"
+              placeholder="搜索 QQ / 邮箱 / 订阅ID / 客户ID"
               class="mobile-search-input"
               clearable
               @input="debouncedSearchSubscriptions"
@@ -166,7 +166,7 @@
         <el-form-item label="搜索">
           <el-input
             v-model="searchForm.keyword"
-            placeholder="输入QQ、订阅地址或旧订阅地址进行搜索"
+            placeholder="输入QQ、订阅地址、订阅ID 或 客户ID 进行搜索"
             class="subscription-search-input"
             clearable
             @input="debouncedSearchSubscriptions"
@@ -316,6 +316,14 @@
                     </el-dropdown>
                   </div>
                   <div class="qq-username">{{ scope.row.user?.username || '-' }}</div>
+                  <div v-if="scope.row.match_type" class="qq-match-type">
+                    <el-tag
+                      size="small"
+                      :type="scope.row.match_type === 'subscription_id' || scope.row.match_type === 'both' ? 'warning' : scope.row.match_type === 'user_id' ? 'success' : 'info'"
+                    >
+                      {{ scope.row.match_type === 'subscription_id' ? '订阅ID匹配' : scope.row.match_type === 'both' ? '订阅ID+客户ID' : scope.row.match_type === 'user_id' ? '客户ID匹配' : '关键词匹配' }}
+                    </el-tag>
+                  </div>
                   <el-button
                     size="small"
                     type="success"
@@ -590,6 +598,14 @@
               <div class="sub-user-meta">
                 <div class="sub-user-email">
                   <span>{{ subscription.user?.email || subscription.user?.username || '未知用户' }}</span>
+                  <el-tag
+                    v-if="subscription.match_type"
+                    size="small"
+                    style="margin-left:4px"
+                    :type="subscription.match_type === 'subscription_id' || subscription.match_type === 'both' ? 'warning' : subscription.match_type === 'user_id' ? 'success' : 'info'"
+                  >
+                    {{ subscription.match_type === 'subscription_id' ? '订阅ID' : subscription.match_type === 'both' ? '订阅ID' : subscription.match_type === 'user_id' ? '客户ID' : '关键词' }}
+                  </el-tag>
                   <el-dropdown
                     trigger="click"
                     @command="mode => updateUserLineMode(subscription.user, mode)"
@@ -1235,7 +1251,7 @@ export default {
         let expiryDisplayName = ''
         if (subscription.expire_time) {
           const expireDate = dayjs(subscription.expire_time).tz('Asia/Shanghai')
-          expiryDisplayName = `到期时间${expireDate.format('YYYY-MM-DD HH:mm:ss')}`
+          expiryDisplayName = `${subscription.id} ｜ 到期时间 ${expireDate.format('YYYY-MM-DD HH:mm:ss')}`
         } else {
           expiryDisplayName = subscription.subscription_url || '订阅'
         }
@@ -1250,7 +1266,7 @@ export default {
           const year = expireDate.getFullYear()
           const month = String(expireDate.getMonth() + 1).padStart(2, '0')
           const day = String(expireDate.getDate()).padStart(2, '0')
-          expiryDisplayName = `到期时间${year}-${month}-${day}`
+          expiryDisplayName = `${subscription.id} ｜ 到期时间 ${year}-${month}-${day}`
         } else {
           expiryDisplayName = subscription.subscription_url
         }
@@ -2571,6 +2587,11 @@ export default {
     padding: 20px;
     overflow-y: auto;
     @media (max-width: 768px) {
+    /* 移动端搜索框触控高度 44px，占满整行 */
+    .search-input,
+    .el-input__wrapper {
+      min-height: 44px;
+    }
       padding: 12px;
     }
   }
@@ -2831,6 +2852,10 @@ export default {
         color: #303133;
         word-break: break-all;
         line-height: 1.4;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
       }
       .sub-user-id {
         font-size: 12px;
