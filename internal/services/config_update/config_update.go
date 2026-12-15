@@ -1620,7 +1620,9 @@ func (s *ConfigUpdateService) GenerateClashConfigWithContext(token, clientIP, us
 	s.refreshSystemConfigIfStale()
 	nodes = s.buildSubscriptionNodes(ctx)
 
-	filtered := s.filterProxiesByProtocol(nodes, s.getProtocolFilter("clash_protocols"))
+	// 按站长要求（2026-12-15）：不做任何客户端版本检测，也不套用协议白名单，
+	// 所有客户端一律下发全部节点（下方 buildVerifiedPayload 仍会做格式结构校验兜底）。
+	filtered := nodes
 	// 内核自检（第二层）+ 纯结构校验（悬空引用/空分组/字段缺失），两者都不依赖客户端
 	renderClash := func(ns []*ProxyNode) string {
 		if ctx.Status == StatusNormal {
@@ -1666,7 +1668,7 @@ func (s *ConfigUpdateService) GenerateUniversalConfigWithContext(token, clientIP
 	s.refreshSystemConfigIfStale()
 	nodes = s.buildSubscriptionNodes(ctx)
 
-	nodes = s.filterProxiesByProtocol(nodes, s.getProtocolFilter("universal_protocols"))
+	// 按站长要求（2026-12-15）：不做客户端版本检测、不套用协议白名单，全部节点下发。
 
 	// 【已删除】"v2rayN 不支持 socks 节点，自动过滤" 是错误假设：v2rayN 支持 socks/socks5
 	// （Xray/v2ray-core 的 socks outbound 是标准协议，v2rayN 也支持导入 socks:// 分享链接）。

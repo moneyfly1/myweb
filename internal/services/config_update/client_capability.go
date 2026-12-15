@@ -487,12 +487,13 @@ func (s *ConfigUpdateService) isClientCapabilityFilterEnabled() bool {
 //
 // exclude 参数过滤在两种模式下都生效（用户显式指定排除的协议）。
 func (s *ConfigUpdateService) applySubscriptionFilters(nodes []*ProxyNode, filterType, userAgent string, excluded map[string]bool) []*ProxyNode {
-	if s.isClientCapabilityFilterEnabled() {
-		// 客户端过滤优先：按客户端能力过滤，忽略 DB 协议白名单
-		nodes = s.filterProxiesByExcludedProtocols(nodes, excluded)
-		return s.filterProxiesByClientCapability(nodes, userAgent)
-	}
-	// 客户端过滤关闭：使用 DB 协议白名单
-	nodes = s.filterProxiesByProtocol(nodes, s.getProtocolFilter(filterType))
+	// 按站长要求（2026-12-15）：
+	//   「不要过滤，无论新旧客户端都显示所有节点，不对版本进行检测」
+	// 因此这里**不再**按客户端 UA/版本做任何能力过滤，也不再套用 DB 协议白名单；
+	// 所有客户端一律下发全部节点。唯一保留的是订阅 URL 显式传入 exclude=xxx 的协议排除。
+	// 注意：filterProxiesByClientCapability / filterProxiesByProtocol 等纯函数仍保留
+	// （有测试覆盖），但订阅主链路不再调用它们。
+	_ = filterType
+	_ = userAgent
 	return s.filterProxiesByExcludedProtocols(nodes, excluded)
 }
