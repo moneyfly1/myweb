@@ -698,6 +698,19 @@ func applyTLSOptions(node *ProxyNode, q url.Values, defSNI string) {
 func applyTransportOptions(node *ProxyNode, q url.Values) {
 	path, host := q.Get("path"), q.Get("host")
 	switch node.Network {
+	case "httpupgrade":
+		// HTTPUpgrade 统一归一到 Clash 风格的 ws-opts.v2ray-http-upgrade：
+		// 之前这里没有分支 → path/host 被直接丢掉，订阅链接里既没有 path 也没有
+		// httpupgrade 类型，客户端按普通 ws/tcp 去连 → 节点必然超时。
+		node.Network = "ws"
+		opts := map[string]any{"v2ray-http-upgrade": true}
+		if path != "" {
+			opts["path"] = path
+		}
+		if host != "" {
+			opts["headers"] = map[string]any{"Host": host}
+		}
+		node.Options["ws-opts"] = opts
 	case "ws":
 		opts := make(map[string]any)
 		if path != "" {

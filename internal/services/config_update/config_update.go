@@ -2778,6 +2778,12 @@ func (s *ConfigUpdateService) getQueryFromOptions(n *ProxyNode) url.Values {
 			} else if hm, ok := ws["headers"].(map[string]string); ok && hm["Host"] != "" {
 				q.Set("host", hm["Host"])
 			}
+			// HTTPUpgrade：DB 里存成 ws-opts.v2ray-http-upgrade（Clash 风格），
+			// 但 vless/trojan 分享链接必须发 type=httpupgrade，否则客户端按普通 ws
+			// 连接，服务端按 httpupgrade 监听 → 握手失败，节点看起来"超时"。
+			if up, ok := ws["v2ray-http-upgrade"].(bool); ok && up {
+				q.Set("type", "httpupgrade")
+			}
 		}
 		if grpc := optVal[map[string]interface{}](n.Options, "grpc-opts"); grpc != nil {
 			if sn := optVal[string](grpc, "grpc-service-name"); sn != "" {
@@ -2889,6 +2895,11 @@ func (s *ConfigUpdateService) vmessToLink(p *ProxyNode) string {
 				if h := optVal[string](hdrs, "Host"); h != "" {
 					d["host"] = h
 				}
+			}
+			// HTTPUpgrade 的 vmess 链接必须写 net=httpupgrade（不是 ws），
+			// 否则订阅里的 VMess-HTTPUpgrade 节点在 v2rayN/小火箭等客户端上连不上。
+			if up, ok := ws["v2ray-http-upgrade"].(bool); ok && up {
+				d["net"] = "httpupgrade"
 			}
 		}
 		if http := optVal[map[string]interface{}](p.Options, "http-opts"); http != nil {
@@ -3386,6 +3397,11 @@ func (s *ConfigUpdateService) generateSingBoxConfig(proxies []*ProxyNode) string
 					if h, _ := hdrs["Host"].(string); h != "" {
 						tr.Headers = map[string]string{"Host": h}
 					}
+				}
+				// HTTPUpgrade 节点在 sing-box 输出格式里要写 transport.type=httpupgrade，
+				// 沿用 ws 类型会被内核按普通 WebSocket 处理 → 连接失败。
+				if up, _ := wsOpts["v2ray-http-upgrade"].(bool); up {
+					tr.Type = "httpupgrade"
 				}
 			}
 			if grpcOpts, ok := m["grpc-opts"].(map[string]interface{}); ok {

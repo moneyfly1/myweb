@@ -231,9 +231,17 @@
           </template>
           <div class="saved-vps-toolbar">
             <span class="saved-vps-dialog-tip">这些 VPS 用「一键重搭」可复用上次的域名与协议；「编辑」可改名称/域名/协议/SSH；「删除」可移除该 VPS 的保存档案。</span>
-            <el-button size="small" text bg @click="loadSavedVps" :loading="savedVpsLoading">
-              <el-icon><Refresh /></el-icon>刷新
-            </el-button>
+            <div class="saved-vps-toolbar-actions">
+              <el-checkbox
+                :model-value="allSavedVpsSelected"
+                :indeterminate="selectedSavedVpsRows.length > 0 && !allSavedVpsSelected"
+                @change="toggleAllSavedVps"
+              >全选 ({{ selectedSavedVpsRows.length }}/{{ savedVpsPaged.length }})</el-checkbox>
+              <el-button v-if="selectedSavedVpsRows.length" size="small" text bg type="danger" @click="openBatchDeleteSavedVps">删除所选 ({{ selectedSavedVpsRows.length }})</el-button>
+              <el-button size="small" text bg @click="loadSavedVps" :loading="savedVpsLoading">
+                <el-icon><Refresh /></el-icon>刷新
+              </el-button>
+            </div>
           </div>
           <!-- 桌面：表格 -->
           <el-table
@@ -243,6 +251,11 @@
             class="data-table"
             empty-text="暂无已保存的 VPS"
           >
+            <el-table-column width="46" align="center">
+              <template #default="{ row }">
+                <el-checkbox :model-value="isSavedVpsSelected(row)" @change="(v) => toggleSavedVpsRow(row, v)" />
+              </template>
+            </el-table-column>
             <el-table-column label="VPS 地址" min-width="170">
               <template #default="{ row }">
                 <span class="vps-address">{{ row.ssh_host }}<span v-if="row.ssh_port !== 22" class="sub-text">:{{ row.ssh_port }}</span></span>
@@ -277,6 +290,7 @@
             <el-empty v-if="!savedVpsList.length" description="暂无已保存的 VPS" :image-size="80" />
             <div v-for="row in savedVpsPaged" :key="row.key" class="saved-vps-mobile-card">
               <div class="saved-vps-mobile-head">
+                <el-checkbox :model-value="isSavedVpsSelected(row)" @change="(v) => toggleSavedVpsRow(row, v)" />
                 <span class="vps-address">{{ row.ssh_host }}<span v-if="row.ssh_port !== 22">:{{ row.ssh_port }}</span></span>
                 <el-tag size="small" :type="row.has_password ? 'success' : 'warning'" effect="plain">{{ row.has_password ? '已存密码' : '需输密码' }}</el-tag>
               </div>
@@ -490,26 +504,29 @@
       class="selfhost-dialog"
       :close-on-click-modal="false"
     >
-      <template v-if="deleteVpsTarget">
+      <template v-if="deleteVpsTargets.length">
         <el-alert
           type="warning"
           :closable="false"
           show-icon
           class="mb-3"
-          :title="`即将移除已保存的 VPS：${deleteVpsTarget.ssh_host}:${deleteVpsTarget.ssh_port || 22}`"
+          :title="`即将移除 ${deleteVpsTargets.length} 台已保存的 VPS`"
         />
-        <div class="delete-vps-node-count">
-          该 VPS 上当前有 <strong>{{ deleteVpsTarget.node_count || 0 }}</strong> 个自建节点。
+        <div class="delete-vps-targets">
+          <div v-for="t in deleteVpsTargets" :key="t.key" class="delete-vps-target-row">
+            <span class="vps-address">{{ t.ssh_host }}<span v-if="t.ssh_port !== 22" class="sub-text">:{{ t.ssh_port }}</span></span>
+            <span class="sub-text">{{ t.node_count || 0 }} 个自建节点</span>
+          </div>
         </div>
         <el-checkbox v-model="deleteVpsNodes" class="mt-2">
-          同时删除该 VPS 上的自建节点（解除用户分配，节点将从订阅中消失）
+          同时删除这些 VPS 上的自建节点（解除用户分配，节点将从订阅中消失）
         </el-checkbox>
         <div class="subscription-tip mt-2">
           <template v-if="!deleteVpsNodes">
             不勾选：仅清除保存的 SSH 凭据，档案从「已保存的 VPS」移除；节点保留并继续运行、心跳、在订阅中可用，但之后无法再用 SSH 远程管理/重搭。
           </template>
           <template v-else>
-            勾选：将删除该 VPS 上的全部自建节点（不可恢复），同时解除它们的用户分配并清除保存的 SSH 凭据。
+            勾选：将删除这些 VPS 上的全部自建节点（不可恢复），同时解除它们的用户分配并清除保存的 SSH 凭据。
           </template>
         </div>
       </template>
@@ -750,9 +767,29 @@ const selectedVpsName = computed(() => {
 })
 // 已保存 VPS 的 key → node_id（有加密密码的节点，用于免密部署）
 const savedVpsNodeIdMap = ref({})
-// 删除已保存的 VPS 档案
+// 删除已保存的 VPS 档案：勾选/全选 + 单删/批量删
+const selectedSavedVpsRows = ref([])
+const isSavedVpsSelected = (row) => selectedSavedVpsRows.value.some(x => x.key === row.key)
+const allSavedVpsSelected = computed(() => savedVpsPaged.value.length > 0 && savedVpsPaged.value.every(r => isSavedVpsSelected(r)))
+const toggleSavedVpsRow = (row, v) => {
+  if (v) {
+    if (!isSavedVpsSelected(row)) selectedSavedVpsRows.value.push(row)
+  } else {
+    selectedSavedVpsRows.value = selectedSavedVpsRows.value.filter(x => x.key !== row.key)
+  }
+}
+const toggleAllSavedVps = (v) => {
+  const page = savedVpsPaged.value
+  if (v) {
+    for (const r of page) {
+      if (!isSavedVpsSelected(r)) selectedSavedVpsRows.value.push(r)
+    }
+  } else {
+    selectedSavedVpsRows.value = selectedSavedVpsRows.value.filter(x => !page.some(r => r.key === x.key))
+  }
+}
 const showDeleteVpsDialog = ref(false)
-const deleteVpsTarget = ref(null)
+const deleteVpsTargets = ref([])
 const deleteVpsNodes = ref(false)
 const deletingVps = ref(false)
 
@@ -785,6 +822,10 @@ const loadSavedVps = async () => {
       if (v.node_id) idMap[v.key] = v.node_id
     }
     savedVpsNodeIdMap.value = idMap
+    // 列表刷新后剔除已不存在的选中项
+    if (selectedSavedVpsRows.value.length) {
+      selectedSavedVpsRows.value = selectedSavedVpsRows.value.filter(sel => list.some(r => r.key === sel.key))
+    }
   } catch (e) {
     console.warn('加载已保存 VPS 失败', e)
   } finally {
@@ -800,27 +841,46 @@ const jumpToVpsNodes = (v) => {
   loadSelfHostNodes()
 }
 
-// 打开「删除已保存的 VPS」确认框
+// 打开「删除已保存的 VPS」确认框（单台）
 const openDeleteSavedVps = (v) => {
-  deleteVpsTarget.value = v
+  deleteVpsTargets.value = [v]
   deleteVpsNodes.value = false
   showDeleteVpsDialog.value = true
 }
 
-// 确认删除：默认仅移除保存的 SSH 档案（保留节点）；勾选后连同该 VPS 上的自建节点一起删除
+// 打开「删除已保存的 VPS」确认框（批量：工具栏「删除所选」）
+const openBatchDeleteSavedVps = () => {
+  if (!selectedSavedVpsRows.value.length) return ElMessage.warning('请先选择要删除的 VPS')
+  deleteVpsTargets.value = [...selectedSavedVpsRows.value]
+  deleteVpsNodes.value = false
+  showDeleteVpsDialog.value = true
+}
+
+// 确认删除：默认仅移除保存的 SSH 档案（保留节点）；勾选后连同这些 VPS 上的自建节点一起删除
 const confirmDeleteSavedVps = async () => {
-  const v = deleteVpsTarget.value
-  if (!v) return
+  const targets = deleteVpsTargets.value
+  if (!targets.length) return
   deletingVps.value = true
   try {
-    const res = await adminAPI.deleteSavedSelfHostVPS({
-      ssh_host: v.ssh_host,
-      ssh_port: v.ssh_port || 22,
-      delete_nodes: deleteVpsNodes.value ? 'true' : 'false'
-    })
+    let res
+    if (targets.length === 1) {
+      const v = targets[0]
+      res = await adminAPI.deleteSavedSelfHostVPS({
+        ssh_host: v.ssh_host,
+        ssh_port: v.ssh_port || 22,
+        delete_nodes: deleteVpsNodes.value ? 'true' : 'false'
+      })
+    } else {
+      res = await adminAPI.batchDeleteSavedSelfHostVPS({
+        vps: targets.map(v => ({ ssh_host: v.ssh_host, ssh_port: v.ssh_port || 22 })),
+        delete_nodes: !!deleteVpsNodes.value
+      })
+    }
     if (res.data?.success) {
       ElMessage.success(res.data.message || '已删除')
       showDeleteVpsDialog.value = false
+      deleteVpsTargets.value = []
+      selectedSavedVpsRows.value = []
       if (deleteVpsNodes.value) loadSelfHostNodes()
       await loadSavedVps()
       const maxPage = Math.max(1, Math.ceil(savedVpsList.value.length / savedVpsPage.size))
@@ -1226,6 +1286,26 @@ onMounted(() => {
   gap: 10px;
   max-height: 58vh;
   overflow-y: auto;
+}
+.saved-vps-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.delete-vps-targets {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+.delete-vps-target-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 13px;
 }
 .saved-vps-mobile-card {
   border: 1px solid #ebeef5;
