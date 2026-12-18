@@ -63,7 +63,10 @@ func buildXrayConfig(protocols []XrayProtocol) string {
 			case "vless-reality-grpc":
 				transport = `, "transport": { "type": "grpc", "service_name": "${WS_%s}" }`
 			case "vless-reality-xhttp":
-				transport = `, "transport": { "type": "httpupgrade", "path": "/${WS_%s}" }`
+				// 原来用 httpupgrade：v2rayN(Xray)/Shadowrocket 不支持 REALITY+HTTPUpgrade
+				// （Xray 明确报 "REALITY only supports RAW, XHTTP and gRPC"），用户全部超时。
+				// 改为 REALITY+gRPC（Xray/sing-box/Shadowrocket 都支持），key 保留兼容旧数据。
+				transport = `, "transport": { "type": "grpc", "service_name": "${WS_%s}" }`
 			}
 			transportStr := ""
 			if transport != "" {
@@ -79,8 +82,8 @@ func buildXrayConfig(protocols []XrayProtocol) string {
 			// AnyTLS + TLS（sing-box 1.10+；users 用 password 字段，对齐 v2ray-agent）
 			sb.WriteString(fmt.Sprintf(`    { "type": "anytls", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "password": "${PASS_%s}" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" } }%s`+"\n", key, p.Port, key, tlsServerName(p), comma))
 		case "vmess-httpupgrade":
-			// VMess + HTTPUpgrade + TLS（对齐 v2ray-agent VMess_HTTPUpgrade）
-			sb.WriteString(fmt.Sprintf(`    { "type": "vmess", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "uuid": "${UUID_%s}" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" }, "transport": { "type": "httpupgrade", "path": "/${WS_%s}" } }%s`+"\n", key, p.Port, key, tlsServerName(p), key, comma))
+			// VMess + gRPC + TLS（原 HTTPUpgrade 在 Xray 26 已弃用且实测与 sing-box 不兼容，改为 gRPC）
+			sb.WriteString(fmt.Sprintf(`    { "type": "vmess", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "uuid": "${UUID_%s}" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" }, "transport": { "type": "grpc", "service_name": "${WS_%s}" } }%s`+"\n", key, p.Port, key, tlsServerName(p), key, comma))
 		case "trojan-tcp-tls":
 			sb.WriteString(fmt.Sprintf(`    { "type": "trojan", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "password": "${PASS_%s}" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" } }%s`+"\n", key, p.Port, key, tlsServerName(p), comma))
 		case "trojan-ws":
@@ -134,7 +137,7 @@ LINKS+=("$LINK_%s")
 LINKS+=("$LINK_%s")
 `+"\n", key, key, p.Port, defaultRealitySNI(p), key, protoLabel(p.Key), key))
 		case "vless-reality-xhttp":
-			sb.WriteString(fmt.Sprintf(`LINK_%s="vless://${UUID_%s}@${SERVER_ADDR}:%d?encryption=none&security=reality&sni=%s&fp=chrome&pbk=${REALITY_PUBLIC_KEY}&sid=${REALITY_SHORT_ID}&type=httpupgrade&path=%%2F${WS_%s}#${SERVER_ADDR}-%s"
+			sb.WriteString(fmt.Sprintf(`LINK_%s="vless://${UUID_%s}@${SERVER_ADDR}:%d?encryption=none&security=reality&sni=%s&fp=chrome&pbk=${REALITY_PUBLIC_KEY}&sid=${REALITY_SHORT_ID}&type=grpc&serviceName=${WS_%s}#${SERVER_ADDR}-%s"
 LINKS+=("$LINK_%s")
 `+"\n", key, key, p.Port, defaultRealitySNI(p), key, protoLabel(p.Key), key))
 		case "vless-grpc-tls":
@@ -165,8 +168,8 @@ LINKS+=("$LINK_%s")
 LINKS+=("$LINK_%s")
 `+"\n", key, key, p.Port, protoLabel(p.Key), key))
 		case "vmess-httpupgrade":
-			// VMess + HTTPUpgrade + TLS（对齐 v2ray-agent VMess_HTTPUpgrade）
-			sb.WriteString(fmt.Sprintf(`VJSON_%s="{\"v\":2,\"ps\":\"${SERVER_ADDR}-%s\",\"add\":\"${SERVER_ADDR}\",\"port\":\"%d\",\"id\":\"${UUID_%s}\",\"aid\":\"0\",\"scy\":\"auto\",\"net\":\"httpupgrade\",\"host\":\"${DOMAIN}\",\"path\":\"/${WS_%s}\",\"tls\":\"tls\",\"sni\":\"${DOMAIN}\",\"fp\":\"chrome\",\"alpn\":\"\"}"
+			// 改为 VMess + gRPC + TLS（net=grpc，path 即 serviceName，无前导斜杠）
+			sb.WriteString(fmt.Sprintf(`VJSON_%s="{\"v\":2,\"ps\":\"${SERVER_ADDR}-%s\",\"add\":\"${SERVER_ADDR}\",\"port\":\"%d\",\"id\":\"${UUID_%s}\",\"aid\":\"0\",\"scy\":\"auto\",\"net\":\"grpc\",\"host\":\"${DOMAIN}\",\"path\":\"${WS_%s}\",\"tls\":\"tls\",\"sni\":\"${DOMAIN}\",\"fp\":\"chrome\",\"alpn\":\"\"}"
 LINK_%s="vmess://$(echo -n "$VJSON_%s" | base64 -w0 | tr -d '=')"
 LINKS+=("$LINK_%s")
 `+"\n", key, protoLabel(p.Key), p.Port, key, key, key, key, key))
@@ -241,7 +244,7 @@ func protoLabel(k string) string {
 	case "vless-reality-grpc":
 		return "VLESS-Reality-gRPC"
 	case "vless-reality-xhttp":
-		return "VLESS-Reality-XHTTP"
+		return "VLESS-Reality-gRPC2"
 	case "vless-grpc-tls":
 		return "VLESS-gRPC-TLS"
 	case "trojan-tcp-tls":
@@ -255,7 +258,7 @@ func protoLabel(k string) string {
 	case "anytls":
 		return "AnyTLS"
 	case "vmess-httpupgrade":
-		return "VMess-HTTPUpgrade"
+		return "VMess-gRPC-TLS"
 	case "ss":
 		return "SS"
 	case "hysteria2":

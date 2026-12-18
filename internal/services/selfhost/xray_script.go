@@ -26,7 +26,7 @@ var SupportedXrayProtocols = []string{
 	"vmess-ws",            // VMess + WS + TLS
 	"vless-reality",       // VLESS + Reality + Vision
 	"vless-reality-grpc",  // VLESS + Reality + gRPC
-	"vless-reality-xhttp", // VLESS + Reality + XHTTP
+	"vless-reality-xhttp", // VLESS + Reality + gRPC（备；key 沿用旧名）
 	"vless-grpc-tls",      // VLESS + gRPC + TLS
 	"vless-tcp-tls",       // VLESS + TCP + TLS + Vision
 	"trojan-tcp-tls",      // Trojan + TCP + TLS
@@ -36,7 +36,7 @@ var SupportedXrayProtocols = []string{
 	"tuic",                // TUIC
 	"ss",                  // Shadowsocks
 	"anytls",              // AnyTLS + TLS
-	"vmess-httpupgrade",   // VMess + HTTPUpgrade + TLS
+	"vmess-httpupgrade",   // VMess + gRPC + TLS（key 沿用旧名）
 }
 
 // XrayProtocolNames 供批量回传 handler 记录协议列表。
