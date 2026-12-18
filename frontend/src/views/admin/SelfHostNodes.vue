@@ -230,7 +230,7 @@
             已保存的 VPS<el-tag v-if="savedVpsList.length" size="small" type="info" round effect="plain" class="tab-count">{{ savedVpsList.length }}</el-tag>
           </template>
           <div class="saved-vps-toolbar">
-            <span class="saved-vps-dialog-tip">这些 VPS 用「一键重搭」可复用上次的域名与协议；「编辑」可改名称/域名/协议/SSH。</span>
+            <span class="saved-vps-dialog-tip">这些 VPS 用「一键重搭」可复用上次的域名与协议；「编辑」可改名称/域名/协议/SSH；「删除」可移除该 VPS 的保存档案。</span>
             <el-button size="small" text bg @click="loadSavedVps" :loading="savedVpsLoading">
               <el-icon><Refresh /></el-icon>刷新
             </el-button>
@@ -263,11 +263,12 @@
                 <el-tag size="small" :type="row.has_password ? 'success' : 'warning'" effect="plain">{{ row.has_password ? '已存密码' : '需输密码' }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="230" fixed="right">
+            <el-table-column label="操作" width="300" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" type="primary" plain :loading="redeployingVpsKey === row.key" @click="redeploySavedVps(row)">一键重搭</el-button>
                 <el-button size="small" plain @click="editSavedVps(row)">编辑</el-button>
                 <el-button size="small" text bg @click="jumpToVpsNodes(row)">节点</el-button>
+                <el-button size="small" type="danger" plain @click="openDeleteSavedVps(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -288,6 +289,7 @@
                 <el-button size="small" type="primary" plain :loading="redeployingVpsKey === row.key" @click="redeploySavedVps(row)">一键重搭</el-button>
                 <el-button size="small" plain @click="editSavedVps(row)">编辑</el-button>
                 <el-button size="small" text bg @click="jumpToVpsNodes(row)">节点</el-button>
+                <el-button size="small" type="danger" plain @click="openDeleteSavedVps(row)">删除</el-button>
               </div>
             </div>
           </div>
@@ -477,6 +479,43 @@
         <el-button v-if="!manualNode" type="primary" :loading="creatingManual" :disabled="!manualForm.name" @click="createManualNode">
           生成安装命令
         </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 删除已保存的 VPS 档案 -->
+    <el-dialog
+      v-model="showDeleteVpsDialog"
+      title="删除已保存的 VPS"
+      width="540px"
+      class="selfhost-dialog"
+      :close-on-click-modal="false"
+    >
+      <template v-if="deleteVpsTarget">
+        <el-alert
+          type="warning"
+          :closable="false"
+          show-icon
+          class="mb-3"
+          :title="`即将移除已保存的 VPS：${deleteVpsTarget.ssh_host}:${deleteVpsTarget.ssh_port || 22}`"
+        />
+        <div class="delete-vps-node-count">
+          该 VPS 上当前有 <strong>{{ deleteVpsTarget.node_count || 0 }}</strong> 个自建节点。
+        </div>
+        <el-checkbox v-model="deleteVpsNodes" class="mt-2">
+          同时删除该 VPS 上的自建节点（解除用户分配，节点将从订阅中消失）
+        </el-checkbox>
+        <div class="subscription-tip mt-2">
+          <template v-if="!deleteVpsNodes">
+            不勾选：仅清除保存的 SSH 凭据，档案从「已保存的 VPS」移除；节点保留并继续运行、心跳、在订阅中可用，但之后无法再用 SSH 远程管理/重搭。
+          </template>
+          <template v-else>
+            勾选：将删除该 VPS 上的全部自建节点（不可恢复），同时解除它们的用户分配并清除保存的 SSH 凭据。
+          </template>
+        </div>
+      </template>
+      <template #footer>
+        <el-button :disabled="deletingVps" @click="showDeleteVpsDialog = false">取消</el-button>
+        <el-button type="danger" :loading="deletingVps" @click="confirmDeleteSavedVps">确认删除</el-button>
       </template>
     </el-dialog>
   </div>
@@ -711,6 +750,11 @@ const selectedVpsName = computed(() => {
 })
 // 已保存 VPS 的 key → node_id（有加密密码的节点，用于免密部署）
 const savedVpsNodeIdMap = ref({})
+// 删除已保存的 VPS 档案
+const showDeleteVpsDialog = ref(false)
+const deleteVpsTarget = ref(null)
+const deleteVpsNodes = ref(false)
+const deletingVps = ref(false)
 
 // 协议中文展示（VPS 档案列表用）
 const protocolDisplayMap = {
@@ -754,6 +798,41 @@ const jumpToVpsNodes = (v) => {
   selfHostSearch.value = v.ssh_host || ''
   selfHostPagination.page = 1
   loadSelfHostNodes()
+}
+
+// 打开「删除已保存的 VPS」确认框
+const openDeleteSavedVps = (v) => {
+  deleteVpsTarget.value = v
+  deleteVpsNodes.value = false
+  showDeleteVpsDialog.value = true
+}
+
+// 确认删除：默认仅移除保存的 SSH 档案（保留节点）；勾选后连同该 VPS 上的自建节点一起删除
+const confirmDeleteSavedVps = async () => {
+  const v = deleteVpsTarget.value
+  if (!v) return
+  deletingVps.value = true
+  try {
+    const res = await adminAPI.deleteSavedSelfHostVPS({
+      ssh_host: v.ssh_host,
+      ssh_port: v.ssh_port || 22,
+      delete_nodes: deleteVpsNodes.value ? 'true' : 'false'
+    })
+    if (res.data?.success) {
+      ElMessage.success(res.data.message || '已删除')
+      showDeleteVpsDialog.value = false
+      if (deleteVpsNodes.value) loadSelfHostNodes()
+      await loadSavedVps()
+      const maxPage = Math.max(1, Math.ceil(savedVpsList.value.length / savedVpsPage.size))
+      if (savedVpsPage.page > maxPage) savedVpsPage.page = maxPage
+    } else {
+      ElMessage.error(res.data?.message || '删除失败')
+    }
+  } catch (e) {
+    ElMessage.error(apiErrorMessage(e, '删除失败'))
+  } finally {
+    deletingVps.value = false
+  }
 }
 
 // 切到「已保存的 VPS」tab 时按需加载（首次进入才请求，避免每次进页面都多打一次接口）

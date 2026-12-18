@@ -270,6 +270,80 @@ func GetSavedSelfHostVPS(c *gin.Context) {
 	})
 }
 
+// DeleteSavedSelfHostVPS 删除「已保存的 VPS」档案。
+//
+//	DELETE /admin/custom-nodes/selfhost/saved-vps?ssh_host=1.2.3.4&ssh_port=22&delete_nodes=true|false
+//
+// 两种模式：
+//   - delete_nodes=false（默认）：只清除该 VPS 上自建节点保存的 SSH 凭据（档案从「已保存的 VPS」消失），
+//     节点本身保留、继续心跳/运行/出现在订阅里；之后无法再用 SSH 远程管理/重搭。
+//   - delete_nodes=true：连同该 VPS 上的自建节点一起删除（解除用户分配、节点从订阅消失，不可恢复）。
+func DeleteSavedSelfHostVPS(c *gin.Context) {
+	host := strings.TrimSpace(c.Query("ssh_host"))
+	port, _ := strconv.Atoi(c.Query("ssh_port"))
+	if port <= 0 {
+		port = 22
+	}
+	if host == "" {
+		utils.ErrorResponse(c, http.StatusBadRequest, "缺少 ssh_host", nil)
+		return
+	}
+	deleteNodes := c.Query("delete_nodes") == "true" || c.Query("delete_nodes") == "1"
+
+	db := database.GetDB()
+	var nodes []models.CustomNode
+	if err := db.Where("self_hosted = ? AND ssh_host = ? AND ssh_port = ?", true, host, port).Find(&nodes).Error; err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "查询自建节点失败", err)
+		return
+	}
+	if len(nodes) == 0 {
+		utils.ErrorResponse(c, http.StatusNotFound, "未找到该 VPS 对应的自建节点或档案", nil)
+		return
+	}
+	ids := make([]uint, 0, len(nodes))
+	for _, n := range nodes {
+		ids = append(ids, n.ID)
+	}
+
+	if deleteNodes {
+		var affectedUserIDs []uint
+		db.Model(&models.UserCustomNode{}).Where("custom_node_id IN ?", ids).Pluck("user_id", &affectedUserIDs)
+		if err := db.Where("custom_node_id IN ?", ids).Delete(&models.UserCustomNode{}).Error; err != nil {
+			utils.ErrorResponse(c, http.StatusInternalServerError, "解除用户分配失败: "+err.Error(), err)
+			return
+		}
+		if err := db.Where("id IN ?", ids).Delete(&models.CustomNode{}).Error; err != nil {
+			utils.ErrorResponse(c, http.StatusInternalServerError, "删除自建节点失败: "+err.Error(), err)
+			return
+		}
+		for _, uid := range affectedUserIDs {
+			clearUserCustomNodeCache(uid)
+			resetSpecialNodeFieldsIfNoCustomNodes(db, uid)
+		}
+		clearNodeCaches()
+		utils.CreateAuditLogSimple(c, "delete_saved_selfhost_vps", "custom_node", 0,
+			fmt.Sprintf("管理员操作: 删除已保存的 VPS %s:%d 及其 %d 个自建节点（解除 %d 个用户分配）", host, port, len(ids), len(affectedUserIDs)))
+		utils.SuccessResponse(c, http.StatusOK, fmt.Sprintf("已删除该 VPS 及 %d 个自建节点", len(ids)), gin.H{"deleted_nodes": len(ids)})
+		return
+	}
+
+	// 仅清除保存的 SSH 档案（保留节点及其运行状态）
+	updates := map[string]interface{}{
+		"ssh_host":         "",
+		"ssh_port":         22,
+		"ssh_user":         "",
+		"ssh_password_enc": "",
+	}
+	if err := db.Model(&models.CustomNode{}).Where("id IN ?", ids).Updates(updates).Error; err != nil {
+		utils.ErrorResponse(c, http.StatusInternalServerError, "清除 SSH 档案失败: "+err.Error(), err)
+		return
+	}
+	clearNodeCaches()
+	utils.CreateAuditLogSimple(c, "delete_saved_selfhost_vps_profile", "custom_node", 0,
+		fmt.Sprintf("管理员操作: 清除已保存的 VPS 档案 %s:%d（保留 %d 个自建节点）", host, port, len(ids)))
+	utils.SuccessResponse(c, http.StatusOK, fmt.Sprintf("已清除该 VPS 的保存档案（%d 个节点保留）", len(ids)), gin.H{"kept_nodes": len(ids)})
+}
+
 // GET /api/v1/agent/install.sh?install_id=xxx
 func AgentInstallScript(c *gin.Context) {
 	installID := strings.TrimSpace(c.Query("install_id"))

@@ -500,6 +500,7 @@ func SetupRouter() *gin.Engine {
 			admin.POST("/domains/pool/renew", handlers.RenewDomainPool)
 			admin.POST("/custom-nodes/selfhost/deploy-domain", handlers.DeploySelfHostVPSDomain)
 			admin.GET("/custom-nodes/selfhost/saved-vps", handlers.GetSavedSelfHostVPS)
+			admin.DELETE("/custom-nodes/selfhost/saved-vps", handlers.DeleteSavedSelfHostVPS)
 			admin.POST("/custom-nodes/selfhost/:id/manage", handlers.SelfHostBatchManage)
 			admin.POST("/custom-nodes/selfhost/batch-manage", handlers.SelfHostBatchManageMany)
 			admin.POST("/custom-nodes/selfhost/:id/traffic-limit", handlers.SelfHostTrafficLimit)

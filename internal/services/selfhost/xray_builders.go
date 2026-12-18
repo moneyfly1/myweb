@@ -61,7 +61,7 @@ func buildXrayConfig(protocols []XrayProtocol) string {
 			transport := ""
 			switch p.Key {
 			case "vless-reality-grpc":
-				transport = `, "transport": { "type": "grpc", "service_name": "${WS_%s}"`
+				transport = `, "transport": { "type": "grpc", "service_name": "${WS_%s}" }`
 			case "vless-reality-xhttp":
 				transport = `, "transport": { "type": "httpupgrade", "path": "/${WS_%s}" }`
 			}
@@ -71,7 +71,7 @@ func buildXrayConfig(protocols []XrayProtocol) string {
 			}
 			sb.WriteString(fmt.Sprintf(`    { "type": "vless", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "uuid": "${UUID_%s}" } ], "tls": { "enabled": true, "server_name": "%s", "reality": { "enabled": true, "handshake": { "server": "%s", "server_port": 443 }, "private_key": "${REALITY_PRIVATE_KEY}", "short_id": [ "${REALITY_SHORT_ID}" ] } }%s }%s`+"\n", key, p.Port, key, defaultRealitySNI(p), defaultRealitySNI(p), transportStr, comma))
 		case "vless-grpc-tls":
-			sb.WriteString(fmt.Sprintf(`    { "type": "vless", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "uuid": "${UUID_%s}" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" }, "transport": { "type": "grpc", "service_name": "${WS_%s}" }%s`+"\n", key, p.Port, key, tlsServerName(p), key, comma))
+			sb.WriteString(fmt.Sprintf(`    { "type": "vless", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "uuid": "${UUID_%s}" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" }, "transport": { "type": "grpc", "service_name": "${WS_%s}" } }%s`+"\n", key, p.Port, key, tlsServerName(p), key, comma))
 		case "vless-tcp-tls":
 			// VLESS + TCP + TLS + Vision（对齐 v2ray-agent VLESS_TCP/TLS_Vision）
 			sb.WriteString(fmt.Sprintf(`    { "type": "vless", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "uuid": "${UUID_%s}", "flow": "xtls-rprx-vision" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" } }%s`+"\n", key, p.Port, key, tlsServerName(p), comma))
@@ -86,7 +86,7 @@ func buildXrayConfig(protocols []XrayProtocol) string {
 		case "trojan-ws":
 			sb.WriteString(fmt.Sprintf(`    { "type": "trojan", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "password": "${PASS_%s}" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" }, "transport": { "type": "ws", "path": "/${WS_%s}" } }%s`+"\n", key, p.Port, key, tlsServerName(p), key, comma))
 		case "trojan-grpc-tls":
-			sb.WriteString(fmt.Sprintf(`    { "type": "trojan", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "password": "${PASS_%s}" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" }, "transport": { "type": "grpc", "service_name": "${WS_%s}" }%s`+"\n", key, p.Port, key, tlsServerName(p), key, comma))
+			sb.WriteString(fmt.Sprintf(`    { "type": "trojan", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "users": [ { "password": "${PASS_%s}" } ], "tls": { "enabled": true, "certificate_path": "/etc/sing-box/cert/fullchain.pem", "key_path": "/etc/sing-box/cert/privkey.pem", "server_name": "%s" }, "transport": { "type": "grpc", "service_name": "${WS_%s}" } }%s`+"\n", key, p.Port, key, tlsServerName(p), key, comma))
 		case "ss":
 			sb.WriteString(fmt.Sprintf(`    { "type": "shadowsocks", "tag": "in-%s", "listen": "0.0.0.0", "listen_port": %d, "method": "aes-128-gcm", "password": "${PASS_%s}" }%s`+"\n", key, p.Port, key, comma))
 		case "hysteria2":
